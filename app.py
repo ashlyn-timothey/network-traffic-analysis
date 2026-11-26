@@ -17,11 +17,13 @@ from network_traffic_analysis.dashboard_components import (
 )
 from network_traffic_analysis.investigations import (
     DEFAULT_DATABASE_PATH,
+    DEFAULT_INVESTIGATION_PAGE_SIZE,
     DuplicateInvestigation,
     FINDING_DISPOSITIONS,
     MAX_ANALYST_NOTES_LENGTH,
     MAX_CONCLUSION_LENGTH,
     MAX_FINDING_REASONING_LENGTH,
+    MAX_INVESTIGATION_PAGE_SIZE,
     INVESTIGATION_STATUSES,
     FindingNotFound,
     InvestigationNotFound,
@@ -180,24 +182,103 @@ def _open_investigation(investigation_id):
 
 
 def _render_investigation_list():
-    investigations = store.list_investigations()
     st.subheader("Saved investigations")
+    search_column, ip_column, status_column = st.columns([2, 2, 1])
+    search = search_column.text_input(
+        "Search name or capture filename",
+        key="investigation_search_text",
+    )
+    ip_address = ip_column.text_input(
+        "Source or destination IP",
+        key="investigation_search_ip",
+    )
+    status_filter = status_column.selectbox(
+        "Status",
+        ("All", *INVESTIGATION_STATUSES),
+        key="investigation_search_status",
+    )
+
+    filter_dates = st.checkbox(
+        "Filter by creation date (UTC)",
+        key="investigation_filter_dates_enabled",
+    )
+    start_date = end_date = None
+    if filter_dates:
+        today_utc = datetime.now(timezone.utc).date()
+        date_range = st.date_input(
+            "Creation date range (inclusive, UTC)",
+            value=(today_utc, today_utc),
+            key="investigation_creation_date_range",
+        )
+        if isinstance(date_range, (tuple, list)):
+            start_date = date_range[0] if date_range else None
+            end_date = date_range[1] if len(date_range) > 1 else None
+        else:
+            start_date = end_date = date_range
+
+    filter_state = (
+        search.strip(),
+        ip_address.strip(),
+        status_filter,
+        start_date,
+        end_date,
+    )
+    if st.session_state.get("investigation_filter_state") != filter_state:
+        st.session_state["investigation_filter_state"] = filter_state
+        st.session_state["investigation_list_page"] = 1
+
+    page = st.session_state.get("investigation_list_page", 1)
+    result = store.search_investigations(
+        search=search,
+        ip_address=ip_address,
+        status=None if status_filter == "All" else status_filter,
+        start_date=start_date,
+        end_date=end_date,
+        page=page,
+        page_size=DEFAULT_INVESTIGATION_PAGE_SIZE,
+    )
+    page = result["page"]
+    st.session_state["investigation_list_page"] = page
+    st.caption(
+        f"{result['total_count']:,} matching investigation(s) — "
+        f"page {page} of {result['total_pages']}"
+    )
+
+    investigations = result["items"]
     if not investigations:
-        st.info("No investigations have been saved yet.")
-        return
-    render_investigation_cards(
-        st,
-        investigations,
-        include_upload_time=True,
-        include_id=True,
-    )
-    choices = {f"{item['name']} — {item['status']} — {item['id']}": item["id"] for item in investigations}
-    selected_label = st.selectbox("Select investigation", list(choices))
-    st.button(
-        "Open selected investigation",
-        on_click=_open_investigation,
-        args=(choices[selected_label],),
-    )
+        st.info("No investigations match the current search and filters.")
+    else:
+        render_investigation_cards(
+            st,
+            investigations,
+            include_upload_time=True,
+            include_id=True,
+        )
+        choices = {
+            f"{item['name']} — {item['status']} — {item['id']}": item["id"]
+            for item in investigations
+        }
+        selected_label = st.selectbox(
+            "Select investigation",
+            list(choices),
+            key="investigation_list_selection",
+        )
+        st.button(
+            "Open selected investigation",
+            on_click=_open_investigation,
+            args=(choices[selected_label],),
+        )
+
+    previous_column, _, next_column = st.columns([1, 4, 1])
+    if previous_column.button("Previous", disabled=page <= 1):
+        st.session_state["investigation_list_page"] = page - 1
+        st.rerun()
+    if next_column.button(
+        "Next",
+        disabled=page >= result["total_pages"],
+    ):
+        st.session_state["investigation_list_page"] = page + 1
+        st.rerun()
 
 
 def _render_finding_reviews(findings, investigation_id):
@@ -376,27 +457,25 @@ def _render_activity_history(events):
 if section == "Overview":
     st.subheader("Overview")
     try:
-        investigations = store.list_investigations()
+        status_counts = store.get_investigation_status_counts()
+        recent_investigations = store.search_investigations(
+            page_size=10
+        )["items"]
     except InvestigationStoreError as exc:
         st.error(f"Could not load investigations: {exc}")
     else:
-        open_count = sum(item["status"] == "Open" for item in investigations)
-        in_progress_count = sum(
-            item["status"] == "In Progress" for item in investigations
-        )
-        resolved_count = sum(item["status"] == "Resolved" for item in investigations)
         first, second, third = st.columns(3)
-        first.metric("Open", open_count)
-        second.metric("In Progress", in_progress_count)
-        third.metric("Resolved", resolved_count)
+        first.metric("Open", status_counts["Open"])
+        second.metric("In Progress", status_counts["In Progress"])
+        third.metric("Resolved", status_counts["Resolved"])
         st.caption(
             "These totals come from saved investigations. Analyze a capture in "
             "New Analysis, then explicitly save it to create an investigation."
         )
-        if investigations:
+        if recent_investigations:
             render_investigation_cards(
                 st,
-                investigations[:10],
+                recent_investigations,
             )
 
 elif section == "New Analysis":
@@ -509,16 +588,35 @@ elif section == "Investigations":
 elif section == "Investigation Details":
     st.subheader("Investigation Details")
     try:
-        investigations = store.list_investigations()
+        listing = store.search_investigations(
+            page_size=MAX_INVESTIGATION_PAGE_SIZE
+        )
+        investigations = listing["items"]
+        if listing["total_count"] > MAX_INVESTIGATION_PAGE_SIZE:
+            st.caption(
+                f"Showing the newest {MAX_INVESTIGATION_PAGE_SIZE} investigations "
+                "here; use the Investigations section to search and page through "
+                "the complete list."
+            )
     except InvestigationStoreError as exc:
         st.error(f"Could not load investigations: {exc}")
         investigations = []
+
+    selected_id = st.session_state.get("selected_investigation_id")
+    selected_investigation = None
+    if selected_id and selected_id not in {item["id"] for item in investigations}:
+        try:
+            selected_investigation = store.get_investigation(selected_id)
+        except (InvestigationNotFound, InvestigationStoreError, ValueError):
+            st.session_state.pop("selected_investigation_id", None)
+            selected_id = None
+        else:
+            investigations.append(selected_investigation)
 
     if not investigations:
         st.info("Save an analyzed capture before opening investigation details.")
     else:
         valid_ids = {item["id"] for item in investigations}
-        selected_id = st.session_state.get("selected_investigation_id")
         if selected_id not in valid_ids:
             selected_id = None
         selected_label = st.selectbox(
@@ -537,7 +635,10 @@ elif section == "Investigation Details":
         )
         st.session_state["selected_investigation_id"] = selected_label
         try:
-            investigation = store.get_investigation(selected_label)
+            if selected_label == selected_id and selected_investigation is not None:
+                investigation = selected_investigation
+            else:
+                investigation = store.get_investigation(selected_label)
         except (InvestigationNotFound, InvestigationStoreError, ValueError) as exc:
             st.error(f"Could not open investigation: {exc}")
         else:

@@ -6,7 +6,7 @@ import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Generator
 
@@ -24,6 +24,8 @@ MAX_CONCLUSION_LENGTH = 10_000
 MAX_FINDING_REASONING_LENGTH = 4_000
 MAX_ANALYST_NOTES_LENGTH = 20_000
 MAX_EVIDENCE_PER_FINDING = 25
+DEFAULT_INVESTIGATION_PAGE_SIZE = 25
+MAX_INVESTIGATION_PAGE_SIZE = 100
 SCHEMA_VERSION = 2
 _INVESTIGATION_COLUMNS = {
     "id",
@@ -146,6 +148,24 @@ class InvestigationStore:
                     """
                     CREATE INDEX IF NOT EXISTS findings_investigation_idx
                     ON findings(investigation_id, finding_index)
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS investigations_created_order_idx
+                    ON investigations(created_at DESC, id)
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS findings_source_investigation_idx
+                    ON findings(investigation_id, source_ip)
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS findings_destination_investigation_idx
+                    ON findings(investigation_id, destination_ip)
                     """
                 )
                 connection.execute(
@@ -535,6 +555,143 @@ class InvestigationStore:
                 f"Could not list investigations: {exc}"
             ) from exc
         return [dict(row) for row in rows]
+
+    def search_investigations(
+        self,
+        *,
+        search: str = "",
+        ip_address: str = "",
+        status: str | None = None,
+        start_date: date | str | None = None,
+        end_date: date | str | None = None,
+        page: int = 1,
+        page_size: int = DEFAULT_INVESTIGATION_PAGE_SIZE,
+    ) -> dict[str, Any]:
+        """Return a database-paged investigation search and matching total."""
+        if not isinstance(search, str):
+            raise ValueError("investigation search must be text")
+        if not isinstance(ip_address, str):
+            raise ValueError("IP address search must be text")
+        if status is not None and status not in INVESTIGATION_STATUSES:
+            raise ValueError(
+                f"status must be one of {', '.join(INVESTIGATION_STATUSES)}"
+            )
+        if (
+            not isinstance(page, int)
+            or isinstance(page, bool)
+            or page < 1
+        ):
+            raise ValueError("page must be a positive integer")
+        if (
+            not isinstance(page_size, int)
+            or isinstance(page_size, bool)
+            or not 1 <= page_size <= MAX_INVESTIGATION_PAGE_SIZE
+        ):
+            raise ValueError(
+                f"page size must be between 1 and {MAX_INVESTIGATION_PAGE_SIZE}"
+            )
+
+        normalized_start = _normalize_search_date(start_date, "start date")
+        normalized_end = _normalize_search_date(end_date, "end date")
+        if (
+            normalized_start is not None
+            and normalized_end is not None
+            and normalized_start > normalized_end
+        ):
+            raise ValueError("start date must not be after end date")
+
+        where: list[str] = []
+        parameters: list[Any] = []
+        clean_search = search.strip()
+        if clean_search:
+            escaped_search = (
+                clean_search.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            where.append(
+                "(i.name LIKE ? ESCAPE '\\' COLLATE NOCASE "
+                "OR i.capture_filename LIKE ? ESCAPE '\\' COLLATE NOCASE)"
+            )
+            pattern = f"%{escaped_search}%"
+            parameters.extend((pattern, pattern))
+
+        clean_ip = ip_address.strip()
+        if clean_ip:
+            where.append(
+                """
+                EXISTS (
+                    SELECT 1 FROM findings AS f
+                    WHERE f.investigation_id = i.id AND f.source_ip = ?
+                    UNION ALL
+                    SELECT 1 FROM findings AS f
+                    WHERE f.investigation_id = i.id AND f.destination_ip = ?
+                )
+                """
+            )
+            parameters.extend((clean_ip, clean_ip))
+
+        if status is not None:
+            where.append("i.status = ?")
+            parameters.append(status)
+        if normalized_start is not None:
+            where.append("date(i.created_at) >= ?")
+            parameters.append(normalized_start)
+        if normalized_end is not None:
+            where.append("date(i.created_at) <= ?")
+            parameters.append(normalized_end)
+
+        where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN")
+                total_count = connection.execute(
+                    f"SELECT COUNT(*) FROM investigations AS i {where_sql}",
+                    parameters,
+                ).fetchone()[0]
+                total_pages = max(
+                    1, (total_count + page_size - 1) // page_size
+                )
+                effective_page = min(page, total_pages)
+                offset = (effective_page - 1) * page_size
+                rows = connection.execute(
+                    f"""
+                    SELECT i.id, i.name, i.capture_filename, i.uploaded_at,
+                           i.created_at, i.updated_at, i.packet_count, i.status,
+                           i.analyst_notes, i.analyst_conclusion
+                    FROM investigations AS i
+                    {where_sql}
+                    ORDER BY i.created_at DESC, i.id
+                    LIMIT ? OFFSET ?
+                    """,
+                    (*parameters, page_size, offset),
+                ).fetchall()
+        except sqlite3.DatabaseError as exc:
+            raise InvestigationStoreError(
+                f"Could not search investigations: {exc}"
+            ) from exc
+        return {
+            "items": [dict(row) for row in rows],
+            "total_count": total_count,
+            "page": effective_page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
+
+    def get_investigation_status_counts(self) -> dict[str, int]:
+        """Return investigation counts by status without loading case records."""
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT status, COUNT(*) FROM investigations GROUP BY status"
+                ).fetchall()
+        except sqlite3.DatabaseError as exc:
+            raise InvestigationStoreError(
+                f"Could not count investigations by status: {exc}"
+            ) from exc
+        counts = {status: 0 for status in INVESTIGATION_STATUSES}
+        counts.update({row[0]: row[1] for row in rows})
+        return counts
 
     def get_investigation(self, investigation_id: str) -> dict[str, Any]:
         clean_id = _validate_id(investigation_id)
@@ -1201,6 +1358,24 @@ def _validate_optional_key(value: str | None, label: str, max_length: int) -> No
         not isinstance(value, str) or not value.strip() or len(value) > max_length
     ):
         raise ValueError(f"{label} must be non-empty text up to {max_length} characters")
+
+
+def _normalize_search_date(value: date | str | None, label: str) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        raise ValueError(f"{label} must be a calendar date, not a timestamp")
+    if isinstance(value, date):
+        return value.isoformat()
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be an ISO-8601 calendar date")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"{label} must be an ISO-8601 calendar date") from exc
+    if parsed.isoformat() != value:
+        raise ValueError(f"{label} must use YYYY-MM-DD format")
+    return parsed.isoformat()
 
 
 def _is_finite_number(value: Any) -> bool:

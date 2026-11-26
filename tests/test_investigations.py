@@ -93,6 +93,20 @@ def create_sample(store, name="Test investigation"):
     )
 
 
+def create_search_sample(
+    store,
+    name,
+    *,
+    source_ip="192.0.2.10",
+    destination_ip="198.51.100.20",
+    capture_filename="sample.pcap",
+):
+    report = sample_report()
+    report["findings"][0]["source_ip"] = source_ip
+    report["findings"][0]["destination_ip"] = destination_ip
+    return store.create_investigation(name, capture_filename, report)
+
+
 def test_database_initialization_creates_expected_schema(store, database_path):
     with sqlite3.connect(database_path) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
@@ -105,11 +119,23 @@ def test_database_initialization_creates_expected_schema(store, database_path):
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(investigations)")
         }
+        indexes = {
+            row[1]
+            for row in connection.execute("PRAGMA index_list(investigations)")
+        } | {
+            row[1] for row in connection.execute("PRAGMA index_list(findings)")
+        }
 
     assert {"investigations", "findings"}.issubset(tables)
     assert store.list_investigations() == []
     assert "updated_at" in columns
     assert "analyst_conclusion" in columns
+    assert "investigations_created_order_idx" in indexes
+    assert "findings_source_investigation_idx" in indexes
+    assert "findings_destination_investigation_idx" in indexes
+    store.initialize()
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
 
 
 def test_create_and_list_investigation(store):
@@ -124,6 +150,216 @@ def test_create_and_list_investigation(store):
     assert investigations[0]["uploaded_at"] == "2026-11-08T01:00:00+00:00"
     assert investigations[0]["packet_count"] == 4
     assert investigations[0]["status"] == "Open"
+
+
+def test_search_investigations_matches_name_and_capture_filename(store):
+    name_match = create_search_sample(store, "DNS Incident Review")
+    filename_match = create_search_sample(
+        store,
+        "Unrelated case",
+        capture_filename="weekly-dns-capture.pcapng",
+    )
+    create_search_sample(store, "Literal 100%_complete")
+
+    by_name = store.search_investigations(search="dns incident")
+    by_filename = store.search_investigations(search="weekly-dns")
+    literal_wildcard = store.search_investigations(search="100%_complete")
+    injection_text = store.search_investigations(search="' OR 1=1 --")
+
+    assert [item["id"] for item in by_name["items"]] == [name_match]
+    assert by_name["total_count"] == 1
+    assert [item["id"] for item in by_filename["items"]] == [filename_match]
+    assert [item["name"] for item in literal_wildcard["items"]] == [
+        "Literal 100%_complete"
+    ]
+    assert injection_text["items"] == []
+    assert injection_text["total_count"] == 0
+
+
+def test_search_investigations_ip_uses_exists_without_duplicate_cases(store):
+    report = sample_report()
+    report["findings"].append(dict(report["findings"][0]))
+    matching_id = store.create_investigation(
+        "Two matching findings", "sample.pcap", report
+    )
+    other_id = create_search_sample(
+        store,
+        "Different addresses",
+        source_ip="203.0.113.8",
+        destination_ip="203.0.113.9",
+    )
+
+    source_match = store.search_investigations(ip_address="192.0.2.10")
+    destination_match = store.search_investigations(ip_address="198.51.100.20")
+
+    assert [item["id"] for item in source_match["items"]] == [matching_id]
+    assert source_match["total_count"] == 1
+    assert [item["id"] for item in destination_match["items"]] == [matching_id]
+    assert other_id not in {item["id"] for item in source_match["items"]}
+
+
+def test_search_investigations_filters_by_status(store):
+    open_id = create_search_sample(store, "Open case")
+    in_progress_id = create_search_sample(store, "Active case")
+    store.update_status(in_progress_id, "In Progress")
+
+    result = store.search_investigations(status="In Progress")
+
+    assert [item["id"] for item in result["items"]] == [in_progress_id]
+    assert result["total_count"] == 1
+    assert open_id not in {item["id"] for item in result["items"]}
+
+
+def test_investigation_status_counts_do_not_load_case_records(store):
+    create_search_sample(store, "Open case")
+    in_progress_id = create_search_sample(store, "Active case")
+    resolved_id = create_search_sample(store, "Resolved case")
+    store.update_status(in_progress_id, "In Progress")
+    store.update_status(resolved_id, "Resolved")
+
+    assert store.get_investigation_status_counts() == {
+        "Open": 1,
+        "In Progress": 1,
+        "Resolved": 1,
+    }
+
+
+def test_search_investigations_date_bounds_are_inclusive_utc_days(store):
+    investigation_ids = [
+        create_search_sample(store, f"Date case {index}")
+        for index in range(4)
+    ]
+    timestamps = (
+        "2026-03-09T23:59:59.999999+00:00",
+        "2026-03-09T23:30:00-01:00",
+        "2026-03-11T00:30:00+02:00",
+        "2026-03-11T00:00:00+00:00",
+    )
+    with sqlite3.connect(store.database_path) as connection:
+        connection.executemany(
+            "UPDATE investigations SET created_at = ? WHERE id = ?",
+            zip(timestamps, investigation_ids),
+        )
+
+    result = store.search_investigations(
+        start_date="2026-03-10",
+        end_date="2026-03-10",
+    )
+
+    assert {item["id"] for item in result["items"]} == set(investigation_ids[1:3])
+    assert result["total_count"] == 2
+
+
+def test_search_investigations_combines_all_filters(store):
+    expected_id = create_search_sample(
+        store,
+        "Target incident review",
+        source_ip="203.0.113.10",
+    )
+    wrong_ip_id = create_search_sample(
+        store,
+        "Target incident review - different host",
+        source_ip="203.0.113.11",
+    )
+    wrong_status_id = create_search_sample(
+        store,
+        "Target incident review - open",
+        source_ip="203.0.113.10",
+    )
+    store.update_status(expected_id, "In Progress")
+    with sqlite3.connect(store.database_path) as connection:
+        connection.executemany(
+            "UPDATE investigations SET created_at = ? WHERE id = ?",
+            [
+                ("2026-04-15T12:00:00+00:00", expected_id),
+                ("2026-04-15T12:00:00+00:00", wrong_ip_id),
+                ("2026-04-15T12:00:00+00:00", wrong_status_id),
+            ],
+        )
+
+    result = store.search_investigations(
+        search="target incident",
+        ip_address="203.0.113.10",
+        status="In Progress",
+        start_date="2026-04-15",
+        end_date="2026-04-15",
+    )
+
+    assert [item["id"] for item in result["items"]] == [expected_id]
+    assert result["total_count"] == 1
+    assert wrong_ip_id not in {item["id"] for item in result["items"]}
+    assert wrong_status_id not in {item["id"] for item in result["items"]}
+
+
+def test_search_investigations_empty_results_and_pagination_boundaries(store):
+    ids = [create_search_sample(store, f"Page case {index}") for index in range(5)]
+    with sqlite3.connect(store.database_path) as connection:
+        connection.executemany(
+            "UPDATE investigations SET created_at = ? WHERE id = ?",
+            [
+                (f"2026-05-{index + 1:02d}T12:00:00+00:00", investigation_id)
+                for index, investigation_id in enumerate(ids)
+            ],
+        )
+
+    first_page = store.search_investigations(page=1, page_size=2)
+    second_page = store.search_investigations(page=2, page_size=2)
+    last_page = store.search_investigations(page=3, page_size=2)
+    beyond_last_page = store.search_investigations(page=99, page_size=2)
+    empty = store.search_investigations(search="does-not-exist", page_size=2)
+
+    assert first_page["total_count"] == 5
+    assert first_page["total_pages"] == 3
+    assert first_page["page"] == 1
+    assert len(first_page["items"]) == 2
+    assert len(second_page["items"]) == 2
+    assert len(last_page["items"]) == 1
+    assert beyond_last_page["page"] == 3
+    assert beyond_last_page["items"] == last_page["items"]
+    assert empty["items"] == []
+    assert empty["total_count"] == 0
+    assert empty["total_pages"] == 1
+
+
+def test_search_investigations_order_is_stable_and_legacy_list_is_unchanged(store):
+    ids = [create_search_sample(store, f"Stable case {index}") for index in range(3)]
+    with sqlite3.connect(store.database_path) as connection:
+        connection.executemany(
+            "UPDATE investigations SET created_at = ? WHERE id = ?",
+            [("2026-06-01T12:00:00+00:00", investigation_id) for investigation_id in ids],
+        )
+    expected = sorted(ids)
+
+    first = store.search_investigations(page_size=2)
+    repeated = store.search_investigations(page_size=2)
+    legacy = store.list_investigations()
+
+    assert [item["id"] for item in first["items"]] == expected[:2]
+    assert [item["id"] for item in repeated["items"]] == expected[:2]
+    assert [item["id"] for item in legacy] == expected
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"page": 0}, "page must be a positive integer"),
+        ({"page": True}, "page must be a positive integer"),
+        ({"page_size": 0}, "page size must be between"),
+        ({"page_size": 101}, "page size must be between"),
+        ({"page_size": False}, "page size must be between"),
+        ({"status": "Closed"}, "status must be one of"),
+        ({"start_date": "2026-02-30"}, "start date must be an ISO-8601"),
+        (
+            {"start_date": "2026-04-02", "end_date": "2026-04-01"},
+            "start date must not be after end date",
+        ),
+    ],
+)
+def test_search_investigations_validates_filters_and_pagination(
+    store, kwargs, message
+):
+    with pytest.raises(ValueError, match=message):
+        store.search_investigations(**kwargs)
 
 
 def test_saves_and_retrieves_structured_findings_without_packet_payloads(store):
