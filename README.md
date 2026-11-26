@@ -88,6 +88,26 @@ DNS question extraction is limited to complete, uncompressed names that meet
 the wire-format limits (63 bytes per label and 255 encoded bytes per name);
 malformed or incomplete question records are ignored.
 
+## Detection evaluation baseline
+
+Run the deterministic, synthetic evaluation corpus with:
+
+```powershell
+python tools/evaluate_detections.py
+python tools/evaluate_detections.py --format json
+```
+
+The evaluator reports per-rule confusion counts and corpus-scoped metrics; its
+small synthetic results are not operational accuracy claims. To export
+generated captures for packet-level inspection, provide an output directory:
+
+```powershell
+python tools/evaluate_detections.py --export-dir .\generated-captures
+```
+
+See the [detection evaluation documentation](docs/detection-evaluation.md) for
+scenario labels, metric definitions, reproducibility details, and limitations.
+
 ## Tests
 
 Install the test dependency and run the complete suite:
@@ -97,7 +117,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-The original nine `unittest` cases remain available:
+Run the unittest discovery suite:
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -120,6 +140,8 @@ network_traffic_analysis/
 data/
   investigations.sqlite3       created locally on first dashboard launch
 tools/pcap_summary.py          backwards-compatible CLI
+tools/evaluate_detections.py   offline detection evaluation
+tools/pcap_fixtures.py         deterministic packet/PCAP builders
 tests/                         synthetic capture tests
 cases/                         investigation write-ups
 docs/                          lab setup and Wireshark reference

@@ -1,68 +1,24 @@
 import os
-import socket
-import struct
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+from pcap_fixtures import (  # noqa: E402
+    MAC_A,
+    MAC_B,
+    MAC_C,
+    arp_reply,
+    dns_frame,
+    eth,
+    ip4,
+    ipv4,
+    tcp,
+    tcp_frame,
+    write_pcap,
+    write_pcapng,
+)
 import pcap_summary as ps  # noqa: E402
-
-MAC_A, MAC_B, MAC_C = b"\x02\x00\x00\x00\x00\x0a", b"\x02\x00\x00\x00\x00\x0b", b"\x02\x00\x00\x00\x00\x0c"
-
-
-def ip4(addr):
-    return socket.inet_aton(addr)
-
-
-def eth(dst, src, etype, payload):
-    return dst + src + struct.pack("!H", etype) + payload
-
-
-def ipv4(src, dst, proto, payload):
-    header = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(payload), 0, 0, 64, proto, 0, ip4(src), ip4(dst))
-    return header + payload
-
-
-def tcp(sport, dport, flags):
-    return struct.pack("!HHIIBBHHH", sport, dport, 0, 0, 0x50, flags, 1024, 0, 0)
-
-
-def tcp_frame(src, dst, dport, flags):
-    return eth(MAC_B, MAC_A, 0x0800, ipv4(src, dst, 6, tcp(40000, dport, flags)))
-
-
-def dns_frame(name, response=False):
-    flags = 0x8180 if response else 0x0100
-    qname = b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\x00"
-    dns = struct.pack("!HHHHHH", 1, flags, 1, 0, 0, 0) + qname + struct.pack("!HH", 1, 1)
-    udp = struct.pack("!HHHH", 5353, 53, 8 + len(dns), 0) + dns
-    return eth(MAC_B, MAC_A, 0x0800, ipv4("10.0.0.9", "10.0.0.2", 17, udp))
-
-
-def arp_reply(ip, mac):
-    body = struct.pack("!HHBBH", 1, 0x0800, 6, 4, 2) + mac + ip4(ip) + MAC_B + ip4("10.0.0.5")
-    return eth(MAC_B, mac, 0x0806, body)
-
-
-def write_pcap(path, frames):
-    with open(path, "wb") as fh:
-        fh.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
-        for i, f in enumerate(frames):
-            fh.write(struct.pack("<IIII", 1000 + i, 0, len(f), len(f)) + f)
-
-
-def write_pcapng(path, frames):
-    shb = struct.pack("<IIIHHqI", 0x0A0D0D0A, 28, 0x1A2B3C4D, 1, 0, -1, 28)
-    idb = struct.pack("<IIHHII", 1, 20, 1, 0, 65535, 20)
-    out = shb + idb
-    for i, f in enumerate(frames):
-        pad = (-len(f)) % 4
-        total = 32 + len(f) + pad
-        out += struct.pack("<IIIIIII", 6, total, 0, 0, 1000000 * i, len(f), len(f))
-        out += f + b"\x00" * pad + struct.pack("<I", total)
-    with open(path, "wb") as fh:
-        fh.write(out)
 
 
 class AnalyseTests(unittest.TestCase):
