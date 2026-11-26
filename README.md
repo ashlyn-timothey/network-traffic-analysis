@@ -148,17 +148,22 @@ Use the dashboard sections to:
 
 1. Analyze a capture in **New Analysis** and enter an investigation name.
 2. Select **Save investigation** to store the summary and findings locally.
-3. Browse **Investigations**, then open an item in **Investigation Details**.
-4. Change status (Open, In Progress, Resolved), save an analyst conclusion and
+3. Browse **Investigations** to search investigation names and capture
+   filenames, match an exact source or destination IP recorded on a finding,
+   filter by status, or apply an inclusive UTC creation-date range. Results are
+   counted and paged in SQLite (25 per page); use the page controls to reach
+   older matches. The store limits any one page to 100 records.
+4. Open an item in **Investigation Details**.
+5. Change status (Open, In Progress, Resolved), save an analyst conclusion and
    notes, and review each finding as Needs Review, True Positive, False
    Positive, or Inconclusive. Analyst reasoning and review time are stored
    separately from the original automated detection. Analyst notes are limited
    to 20,000 characters; longer existing notes remain intact and can be shortened
    before saving further changes.
-5. Mark individual bounded packet evidence Reviewed or Not Reviewed. Review
+6. Mark individual bounded packet evidence Reviewed or Not Reviewed. Review
    status does not alter the stored packet metadata. Investigation changes are
    recorded in chronological activity history.
-6. To delete, open its details, check the explicit permanent-deletion
+7. To delete, open its details, check the explicit permanent-deletion
    confirmation, then select **Delete investigation**. Findings are deleted
    with their parent investigation; related evidence-review and activity
    records are removed with it.
