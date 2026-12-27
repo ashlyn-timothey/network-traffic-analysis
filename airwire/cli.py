@@ -25,6 +25,13 @@ def _network(text):
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
+def _address(text):
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="airwire", description="See every device on your network, wired and "
@@ -60,6 +67,15 @@ def _parser() -> argparse.ArgumentParser:
                       help="capture raw Wi-Fi frames (needs a capable adapter)")
     live.add_argument("--filter", default="", metavar="BPF", help="tcpdump-style filter")
     live.add_argument("--no-promiscuous", action="store_true")
+    live.add_argument("--find", action="store_true",
+                      help="look for every device on your network at the start")
+    live.add_argument("--dns", action="store_true",
+                      help="answer DNS questions for your devices, so the websites of "
+                      "each one that uses this machine show up")
+    live.add_argument("--dns-upstream", type=_address, metavar="IP",
+                      help="where to pass DNS questions on (default: your router)")
+    live.add_argument("--no-memory", action="store_true",
+                      help="don't remember devices or point out new ones")
     live.add_argument("--no-wifi-scan", action="store_true",
                       help="don't ask the system about nearby networks")
     opened = commands.add_parser("open", parents=[tuning, window],
@@ -75,9 +91,11 @@ def _parser() -> argparse.ArgumentParser:
                       help="exit with status 3 at this severity or above")
     commands.add_parser("wifi", help="list nearby Wi-Fi networks and their security")
     devices = commands.add_parser("devices", help="list devices on your network")
-    devices.add_argument("--probe", action="store_true",
-                         help="first send one empty packet to each local address, so "
-                         "quiet devices show up. Only use it on a network you run.")
+    devices.add_argument("--find", "--probe", action="store_true",
+                         help="ask every local address who it is, so quiet devices "
+                         "show up with their details. Only use it on a network you run.")
+    devices.add_argument("--csv", type=Path, metavar="FILE",
+                         help="also write the list to a spreadsheet file")
     commands.add_parser("interfaces", help="list capture interfaces")
     commands.add_parser("rules", help="list what Airwire detects")
     return parser
@@ -221,8 +239,92 @@ def _live(args) -> int:
                 engine.revision += 1
             stop.wait(30)
 
+    private = next((a for a in interface.addresses if ":" not in a
+                    and ipaddress.ip_address(a).is_private
+                    and not ipaddress.ip_address(a).is_link_local), None)
+
+    def search():
+        from .finder import find
+
+        try:
+            devices = find(private)
+            error = None
+        except Exception as exc:  # shown in the interface
+            devices, error = [], str(exc)
+        with engine.lock:
+            now = time.time()
+            engine.add_found(devices, now)
+            engine.finding_until = now + 3  # let late replies arrive
+            engine.search = {"state": "done", "at": now, "found": len(devices),
+                             "error": error}
+            engine.revision += 1
+
+    def start_search() -> bool:
+        with engine.lock:
+            if engine.search["state"] == "running":
+                return False
+            engine.search = {**engine.search, "state": "running", "error": None}
+            engine.finding_until = time.time() + 90
+            engine.revision += 1
+        threading.Thread(target=search, daemon=True).start()
+        return True
+
+    if private and not args.monitor:
+        engine.finder = start_search
+        if not args.no_memory:
+            from .known import Known
+
+            engine.known = Known()
+
+    def open_dns():
+        from .resolver import Resolver, ResolverError, on_link
+
+        resolver = None
+        try:
+            upstream = args.dns_upstream or nearby.default_gateway()
+            if upstream is None or upstream in engine.own:
+                raise ResolverError("Airwire couldn't find your router. Give a DNS "
+                                    "server with --dns-upstream.")
+            try:
+                extra = nearby.lasting_ipv6(interface.addresses)
+            except (nearby.NearbyError, OSError):
+                extra = []
+            resolver = Resolver([private, *extra], upstream,
+                                lambda ip: on_link(ip, engine.own),
+                                engine.heard_question)
+            resolver.check()
+            resolver.start()
+            state = {"state": "on", "error": None}
+        except (ResolverError, nearby.NearbyError, OSError) as exc:
+            if resolver:
+                resolver.close()
+            resolver, state = None, {"state": "off", "error": str(exc)}
+            print(f"DNS mode didn't start: {exc}", file=sys.stderr)
+        with engine.lock:
+            engine.resolver, engine.dns_state = resolver, state
+            engine.revision += 1
+        if resolver:
+            print(f"Answering DNS on {' and '.join(resolver.addresses)}, "
+                  f"asking {resolver.upstream}")
+
+    def start_dns() -> bool:
+        with engine.lock:
+            if engine.dns_state["state"] != "off":
+                return False
+            engine.dns_state = {"state": "starting", "error": None}
+            engine.revision += 1
+        threading.Thread(target=open_dns, daemon=True).start()
+        return True
+
+    if private and not args.monitor:
+        engine.start_dns = start_dns
+
     def work():
-        checked = 0.0
+        checked, began = 0.0, time.monotonic()
+        if args.find and engine.finder:
+            engine.finder()
+        if args.dns and engine.start_dns:
+            engine.start_dns()
         try:
             while not stop.is_set():
                 frames = capture.batch()
@@ -233,6 +335,8 @@ def _live(args) -> int:
                 if time.monotonic() - checked > 2:
                     checked = time.monotonic()
                     engine.dropped = capture.dropped()
+                    engine.check_known(time.time(), learned=engine.search["at"] is not None
+                                       or time.monotonic() - began > 600)
         finally:
             capture.close()
         _finish(engine)
@@ -240,7 +344,14 @@ def _live(args) -> int:
     if not args.monitor:
         threading.Thread(target=look_around, daemon=True).start()
     print(f"Listening on {interface.description}")
-    return _serve(engine, args, work, stop)
+    result = _serve(engine, args, work, stop)
+    if engine.resolver:
+        engine.resolver.close()
+        if set(engine.resolver.served) - engine.own:
+            print("\nDNS mode has stopped. Devices set to use this machine for DNS can't "
+                  "open websites\nuntil you start it again or put their setting back to "
+                  "automatic.")
+    return result
 
 
 def _open(args) -> int:
@@ -315,18 +426,43 @@ def _wifi(_args) -> int:
 
 def _devices(args) -> int:
     from .live import primary_address
-    from .names import vendor
-    from .nearby import neighbours, probe_lan
+    from .nearby import neighbours
+    from .server import devices_csv, maker_of
 
-    if args.probe:
+    engine = Engine()
+    if args.find:
+        from .finder import find
+
         address = primary_address()
         if address is None:
             print("airwire: this machine isn't connected to a network", file=sys.stderr)
             return 1
-        print(f"Sent an empty packet to {probe_lan(address)} local addresses.")
-        time.sleep(3)
-    for ip, mac in neighbours():
-        print(f"{ip:<16} {mac}  {vendor(mac) or ''}")
+        print("Asking every address on your network who it is. This takes about 15 "
+              "seconds.\n", file=sys.stderr)
+        found = find(address)
+        engine.add_own([address])
+        engine.add_neighbours([(address, None)], time.time())
+        engine.nodes[address].about = {"checked": time.time()}
+        engine.add_found(found, time.time())
+    else:
+        engine.add_neighbours(neighbours(), time.time())
+    nodes = sorted((n for n in engine.snapshot()["nodes"] if n["local"]),
+                   key=lambda n: ipaddress.ip_address(n["ips"][0]))
+    print(f"{'NAME':<26} {'IP ADDRESS':<16} {'TYPE':<13} {'MAKER':<18} "
+          "HARDWARE ADDRESS")
+    for n in nodes:
+        maker = maker_of(n)
+        print(f"{n['label'][:25]:<26} {n['ips'][0]:<16} {n['kind'] or '-':<13} "
+              f"{maker[:17]:<18} {n['mac'] or '-'}")
+        services = ", ".join(name for _, name in n["about"].get("ports", []))
+        if services:
+            print(f"{'':<26} offers {services}")
+    if args.csv:
+        args.csv.write_text(devices_csv(nodes), "utf-8-sig", newline="")
+        print(f"\nWritten to {args.csv}")
+    if not args.find:
+        print("\nOnly devices this machine talked to recently. Add --find to look for "
+              "all of them.")
     return 0
 
 

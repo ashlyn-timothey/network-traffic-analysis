@@ -5,379 +5,922 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Airwire</title>
 <style>
-:root{color-scheme:light;--bg:#f3f5f6;--panel:#fff;--sunk:#e9edef;--line:#d5dbdf;--ink:#14191d;--dim:#5a666f;
---local:#257de0;--remote:#5f6d77;--edge:#8fa0ab;--accent:#1b64be;--on-accent:#fff;
---low:#5a666f;--medium:#fbb315;--high:#f18a59;--critical:#dc3c3d;--good:#0aac23}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1417;--panel:#171e22;--sunk:#0b0f12;--line:#2a343a;--ink:#e8edf0;--dim:#93a1aa;
---local:#338ced;--remote:#93a1aa;--edge:#4c5b65;--accent:#6aabf1;--on-accent:#0b0f12;--low:#93a1aa}}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{font:14px/1.45 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);display:grid;
-grid-template:"top top" auto "map side" minmax(0,1fr) "time side" auto/minmax(0,1fr) 440px}
-button{font:inherit;color:inherit;cursor:pointer}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
-.dim{color:var(--dim)}
-header{grid-area:top;display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
-h1{font-size:19px;letter-spacing:-.02em;margin:0;font-weight:650}
-#source{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag{border:1px solid var(--line);border-radius:4px;padding:1px 7px;font-size:12.5px;white-space:nowrap}
-.tag.sim{background:var(--medium);color:#191200;border-color:transparent;font-weight:600}
-.stats{display:flex;flex-wrap:wrap;gap:4px 20px;margin-left:auto;font-variant-numeric:tabular-nums}
-.stats b{font-weight:650}
-.button{border:1px solid var(--line);background:none;border-radius:6px;padding:5px 11px;text-decoration:none;color:inherit}
-.button:hover{background:var(--sunk)}
-#map{grid-area:map;position:relative;min-height:0;overflow:hidden}
-#map canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#legend{position:absolute;left:18px;top:12px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--dim);pointer-events:none}
-#legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim);padding:30px;pointer-events:none}
-#card{position:absolute;left:18px;bottom:14px;width:min(350px,calc(100% - 36px));max-height:70%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-#card h2{margin:0 26px 2px 0;font-size:16px;overflow-wrap:anywhere}
-#card dl,.why dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0 0}
-dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
-.close{position:absolute;right:8px;top:8px;border:0;background:none;font-size:18px;line-height:1;padding:5px 8px;border-radius:5px;color:var(--dim)}
-#time{grid-area:time;border-top:1px solid var(--line);background:var(--panel);padding:8px 18px 10px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center}
-#time .caption{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--dim)}
-#track{position:relative;height:54px}
-#track canvas{width:100%;height:100%;display:block}
-#track input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
-#track:focus-within{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
-#side{grid-area:side;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0}
-[role=tablist]{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--line)}
-[role=tab]{border:0;background:none;padding:7px 11px 9px;color:var(--dim);border-bottom:2px solid transparent}
-[role=tab][aria-selected=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
-#panel{overflow:auto;padding:16px 18px 30px;flex:1;min-height:0}
-.verdict{font-size:20px;line-height:1.25;letter-spacing:-.015em;font-weight:600;margin:0 0 14px;text-wrap:balance}
-.incident{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;overflow:hidden}
-.incident>button{display:block;width:100%;text-align:left;background:none;border:0;padding:12px 14px}
-.incident>button:hover{background:var(--sunk)}
-.incident h2{font-size:15px;line-height:1.35;margin:5px 0 0;font-weight:600;overflow-wrap:anywhere}
-.sev{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;text-transform:capitalize}
-.sev svg{width:13px;height:13px;flex:none}
-.body{padding:0 14px 14px}
-.stages{color:var(--dim);font-size:12.5px}
-ol.story{list-style:none;margin:6px 0 0;padding:0}
-ol.story>li{position:relative;padding:0 0 4px 20px}
-ol.story>li:before{content:"";position:absolute;left:4px;top:15px;bottom:-15px;width:2px;background:var(--line)}
-ol.story>li:last-child:before{display:none}
-ol.story>li:after{content:"";position:absolute;left:0;top:11px;width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--panel)}
-ol.story li.later{opacity:.38}
-.step{border:0;background:none;text-align:left;width:100%;padding:5px 8px;border-radius:6px}
-.step:hover{background:var(--sunk)}
-.step time{display:block;font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums}
-.why{padding:6px 8px 10px;font-size:13.5px}
-.why p{margin:0 0 8px}
-h3{font-size:13.5px;margin:14px 0 4px;font-weight:600}
-ul.do{margin:0;padding-left:18px}ul.do li{margin:3px 0}
-.scroll{overflow-x:auto;margin:0 -18px;padding:0 18px}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th{text-align:left;color:var(--dim);font-weight:500;padding:5px 10px 5px 0;white-space:nowrap}
-td{padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.link{border:0;background:none;padding:0;text-align:left;font-weight:600;overflow-wrap:anywhere}
-.link:hover{text-decoration:underline}
-input[type=search]{font:inherit;color:inherit;width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-bottom:8px}
-.note{border-left:3px solid var(--medium);padding:2px 0 2px 11px;margin:0 0 14px;font-size:13.5px}
-#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:5px;padding:5px 9px;font-size:12.5px;max-width:280px;z-index:9}
-[hidden]{display:none!important}
-@media(max-width:900px){body{height:auto;min-height:100%;grid-template:"top" auto "map" 62vh "time" auto "side" auto/minmax(0,1fr)}
-#side{border-left:0;border-top:1px solid var(--line)}.stats{margin-left:0}#panel{overflow:visible}}
+:root {
+  color-scheme: light;
+  --bg: #f5f7f8; --panel: #fff; --sunk: #ebeff2; --line: #dde3e7;
+  --ink: #11181d; --dim: #55626c; --accent: #1b64be; --on-accent: #fff;
+  --local: #257de0; --edge: #a9b6bf;
+  --low: #6b7882; --medium: #fbb315; --high: #f18a59; --critical: #dc3c3d; --good: #0aac23;
+  --tint: 9%;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0f1417; --panel: #181f24; --sunk: #232c32; --line: #2c373e;
+    --ink: #edf1f3; --dim: #9dabb4; --accent: #7db5f5; --on-accent: #0b1a2b;
+    --local: #338ced; --edge: #52616b; --low: #9dabb4; --tint: 15%;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0 }
+body {
+  font: 16px/1.5 "Segoe UI Variable Text", system-ui, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--ink);
+  display: grid; grid-template: "nav top" auto "nav main" minmax(0, 1fr) / 224px minmax(0, 1fr);
+}
+button, input { font: inherit; color: inherit }
+button { cursor: pointer }
+a { color: var(--accent) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
+h1, h2, h3 { letter-spacing: -.015em; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere }
+h1 { font-size: 34px; font-weight: 680; letter-spacing: -.028em }
+h2 { font-size: 20px; font-weight: 650 }
+h3 { font-size: 16px; font-weight: 650 }
+.dim { color: var(--dim) }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 14px; overflow-wrap: anywhere }
+svg.i { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+
+/* frame */
+nav { grid-area: nav; background: var(--panel); border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px }
+.brand { font-size: 22px; font-weight: 720; letter-spacing: -.035em; padding: 0 12px 18px }
+nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--dim); text-decoration: none; font-weight: 550 }
+nav a:hover { background: var(--sunk); color: var(--ink) }
+nav a[aria-current] { background: var(--sunk); color: var(--ink) }
+nav .count { margin-left: auto; background: var(--critical); color: #fff; border-radius: 99px; min-width: 22px; padding: 0 7px; text-align: center; font-size: 13px; line-height: 22px; font-weight: 650 }
+nav .push { margin-top: auto }
+header { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 14px 32px; min-width: 0 }
+header .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+header .button { margin-left: auto }
+.pill { display: inline-flex; align-items: center; gap: 7px; border-radius: 99px; padding: 3px 12px; font-size: 14px; font-weight: 600; background: var(--sunk); white-space: nowrap }
+.pill.sim { background: var(--medium); color: #221700 }
+.pill.live:before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--good) }
+.button { display: inline-flex; align-items: center; gap: 9px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px 15px; font-weight: 580; font-size: 15px; text-decoration: none; color: var(--ink); white-space: nowrap }
+.button:hover { background: var(--sunk) }
+.button.main { background: var(--accent); color: var(--on-accent); border-color: transparent }
+.button.main:hover { filter: brightness(1.08) }
+main { grid-area: main; overflow: auto; position: relative }
+main:focus { outline: 0 }
+.page { max-width: 1000px; margin: 0 auto; padding: 14px 32px 64px; display: flex; flex-direction: column; gap: 32px }
+.section { display: flex; flex-direction: column; gap: 14px }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px }
+
+/* status and problems */
+.status { display: flex; gap: 20px; align-items: center }
+.status .badge { width: 68px; height: 68px; border-radius: 20px; display: grid; place-content: center; background: var(--c); color: var(--ci, #fff); font-size: 28px }
+.status p { font-size: 18px; color: var(--dim); margin-top: 5px }
+.sev { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 650 }
+.sev i { width: 10px; height: 10px; border-radius: 3px; background: var(--c) }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px }
+a.problem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; padding: 20px 24px; text-decoration: none; color: inherit }
+a.problem:hover { border-color: var(--dim) }
+a.problem h2 { margin: 5px 0 4px }
+a.problem.top { background: color-mix(in srgb, var(--c) var(--tint), var(--panel)); border-color: color-mix(in srgb, var(--c) 40%, var(--line)) }
+a.problem.top h2 { font-size: 26px; letter-spacing: -.022em }
+a.problem .route { grid-column: 1 / -1; margin-top: 18px }
+.go { color: var(--dim) }
+
+/* the path an attack took */
+.route { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 0 }
+.stop { display: flex; align-items: center; gap: 11px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 15px 9px 11px; max-width: 100%; text-decoration: none; color: inherit }
+.stop b { display: block; font-weight: 620; line-height: 1.25; overflow-wrap: anywhere }
+.stop small { font-size: 13.5px; color: var(--dim) }
+.hop { display: flex; flex-direction: column; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; line-height: 1.25 }
+.hop svg { color: var(--c); width: 46px; height: 20px; stroke-width: 2.4 }
+.tile { width: 38px; height: 38px; border-radius: 10px; display: grid; place-content: center; background: var(--sunk); flex: none }
+.tile.bad { background: var(--c); color: var(--ci, #fff) }
+
+/* problem page */
+.back { align-self: flex-start; display: inline-flex; gap: 8px; align-items: center; text-decoration: none; font-weight: 580; margin-bottom: -14px }
+.back svg { transform: scaleX(-1) }
+.lead { font-size: 18px; max-width: 66ch; margin-top: 10px }
+.columns .head, .columns h2 { min-height: 42px; align-items: center; display: flex }
+.columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: start }
+ol.todo { list-style: none; counter-reset: n; padding: 6px 22px }
+ol.todo li { counter-increment: n; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line) }
+ol.todo li:first-child { border: 0; font-weight: 620; font-size: 17px }
+ol.todo li:before { content: counter(n); width: 26px; height: 26px; border-radius: 50%; background: var(--sunk); text-align: center; line-height: 26px; font-size: 14px; font-weight: 650 }
+ol.todo li:first-child:before { background: var(--accent); color: var(--on-accent) }
+.maybe { padding: 14px 0 0; color: var(--dim); font-size: 15px }
+ol.events { list-style: none; padding: 0 }
+ol.events > li { position: relative; padding: 0 0 18px 28px }
+ol.events > li:before { content: ""; position: absolute; left: 5px; top: 16px; bottom: -8px; width: 2px; background: var(--line) }
+ol.events > li:last-child:before { display: none }
+ol.events > li:after { content: ""; position: absolute; left: 0; top: 6px; width: 12px; height: 12px; border-radius: 4px; background: var(--c) }
+ol.events h3 { font-weight: 620 }
+ol.events time { font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums }
+summary { cursor: pointer; color: var(--accent); font-size: 14.5px; width: fit-content; border-radius: 4px }
+.tech ul { padding-left: 20px }
+.button:disabled { opacity: .45; cursor: default }
+.tech { background: var(--sunk); border-radius: 10px; padding: 13px 15px; margin-top: 8px; font-size: 14.5px; display: flex; flex-direction: column; gap: 9px; align-items: flex-start }
+dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 20px }
+dl.facts dt { color: var(--dim) }
+dl.facts dd { overflow-wrap: anywhere }
+
+/* lists */
+.list { overflow: hidden }
+.row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 4px 15px; align-items: center; padding: 13px 20px; border-top: 1px solid var(--line); color: inherit; text-decoration: none }
+.row:first-child { border: 0 }
+a.row:hover { background: var(--sunk) }
+a.row:hover .tile:not(.bad) { background: var(--panel) }
+.row b { font-weight: 620; overflow-wrap: anywhere }
+.row .end { text-align: right; font-size: 15px }
+.row p { font-size: 15px; color: var(--dim) }
+.ok { color: var(--dim) }
+.page:has(.table) { max-width: 1180px }
+.table { overflow-x: auto }
+.table table { width: 100%; border-collapse: collapse; font-size: 15px }
+.table th { text-align: left; font-size: 14px; font-weight: 600; color: var(--dim); padding: 11px 12px; white-space: nowrap }
+.table td { border-top: 1px solid var(--line); padding: 11px 12px; vertical-align: middle }
+.table th:first-child, .table td:first-child { padding-left: 20px }
+.table tbody tr { cursor: pointer }
+.table tbody tr:hover { background: var(--sunk) }
+.table tbody tr:hover .tile:not(.bad) { background: var(--panel) }
+.table a { color: inherit; text-decoration: none; display: flex; gap: 14px; align-items: center }
+.table a b { font-weight: 620; overflow-wrap: anywhere }
+.table a small { display: block; font-size: 14px; color: var(--dim) }
+.table .mono { white-space: nowrap }
+@media (min-width: 1100px) { .table a small { white-space: nowrap } }
+.table.wide td:nth-child(2) { overflow-wrap: anywhere }
+.table select, .tools select { font: inherit; color: inherit }
+.tools select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); max-width: 100% }
+.copy { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0 }
+.copy code { flex: 0 1 auto; min-width: 0; padding: 9px 12px; border-radius: 10px; background: var(--sunk); font: 13px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
+.copy .button { flex: none }
+ol.setup li, ol.setup li:first-child { font-weight: 400; font-size: inherit }
+ol.setup li > div { min-width: 0 } ol.setup p { margin: 4px 0; max-width: 68ch }
+ul.plain { max-width: 70ch; padding-left: 20px } ul.plain li { margin: 6px 0 }
+.nameform { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+.nameform input { flex: 0 1 280px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
+.ask { background: color-mix(in srgb, var(--c) var(--tint), var(--panel)); border-color: color-mix(in srgb, var(--c) 40%, var(--line)) }
+.finder { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 16px 20px }
+.finder div { flex: 1 1 300px }
+.finder p { color: var(--dim); font-size: 15px }
+.details { padding: 18px 22px }
+.details dl.facts { gap: 11px 28px }
+.tools { display: flex; flex-wrap: wrap; gap: 12px }
+.tools input { flex: 1 1 220px; padding: 9px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
+.switch { display: inline-flex; background: var(--sunk); border-radius: 11px; padding: 3px }
+.switch button { border: 0; background: none; border-radius: 8px; padding: 6px 14px; font-weight: 580; font-size: 15px; color: var(--dim) }
+.switch button[aria-pressed=true] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px #0002 }
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 32px }
+.checks div { display: grid; align-content: start; grid-template-columns: auto 1fr; gap: 2px 13px }
+.checks svg { grid-row: span 2; color: var(--accent); margin-top: 2px }
+.checks p { font-size: 15px; color: var(--dim) }
+.note { background: color-mix(in srgb, var(--medium) 16%, var(--panel)); border-radius: 12px; padding: 12px 17px; font-size: 15px }
+
+/* map */
+#map { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto }
+#stage { position: relative; min-height: 0; overflow: hidden }
+#sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.over { position: absolute; left: 24px; right: 24px; top: 8px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; pointer-events: none }
+.over > * { pointer-events: auto }
+#caption { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: min(620px, calc(100% - 40px)); width: max-content; background: var(--ink); color: var(--bg); border-radius: 12px; padding: 11px 18px; font-size: 17px; font-weight: 560; line-height: 1.35; text-align: center; text-wrap: balance }
+#picked { position: absolute; right: 24px; top: 8px; width: 290px; max-width: calc(100% - 48px); padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 34px #0003 }
+#player { background: var(--panel); border-top: 1px solid var(--line); padding: 12px 24px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 18px; align-items: center }
+#track { position: relative; height: 50px }
+#track canvas { width: 100%; height: 100%; display: block }
+#track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize }
+#track:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px }
+#player p { grid-column: 2; display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--dim); font-variant-numeric: tabular-nums }
+#tip { position: fixed; z-index: 9; pointer-events: none; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 6px 11px; font-size: 14px; max-width: 280px }
+
+/* With room beside the filter, the caption goes there and never covers the map. */
+@media (min-width: 1201px) { #caption { top: 8px; bottom: auto; max-width: min(480px, calc(100% - 560px)) } }
+@media (max-width: 820px) {
+  body { grid-template: "top" auto "main" minmax(0, 1fr) "nav" auto / minmax(0, 1fr) }
+  nav { flex-direction: row; justify-content: space-around; border: 0; border-top: 1px solid var(--line); padding: 6px 4px }
+  .brand { display: none }
+  nav a { flex-direction: column; gap: 2px; font-size: 12.5px; padding: 6px 9px; position: relative; margin: 0 }
+  nav .push { margin: 0 }
+  nav .count { position: absolute; top: 0; right: 2px; margin: 0; font-size: 11.5px; line-height: 18px; min-width: 18px; padding: 0 5px }
+  header { padding: 10px 18px }
+  .page { padding: 8px 18px 40px; gap: 26px }
+  h1 { font-size: 27px }
+  .status { align-items: flex-start; gap: 15px }
+  .status .badge { width: 50px; height: 50px; border-radius: 15px; font-size: 21px }
+  .status p, .lead { font-size: 16.5px }
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 28px }
+  a.problem { padding: 17px 18px }
+  a.problem.top h2 { font-size: 22px }
+  .table:not(.wide) th:nth-child(n+3), .table:not(.wide) td:nth-child(n+3) { display: none }
+  .table.wide .less { display: none }
+  .table.wide th, .table.wide td { padding-left: 10px; padding-right: 6px }
+  dl.facts { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important }
+  dl.facts dd { margin-bottom: 12px }
+  .route { flex-direction: column; align-items: flex-start }
+  .hop { flex-direction: row; gap: 8px; padding: 0 0 0 10px }
+  .hop svg { transform: rotate(90deg); width: 26px }
+  .hop { flex-direction: row-reverse }
+  .over { left: 12px; right: 12px }
+  #picked { top: auto; bottom: 12px; right: 12px }
+  #player { padding: 10px 14px; gap: 4px 12px }
+  #player .word, #player p span + span { display: none }
+}
 </style>
 </head>
 <body>
+<nav aria-label="Main">
+  <div class="brand">Airwire</div>
+  <a href="#/" data-icon="home">Overview</a>
+  <a href="#/map" data-icon="map">Map</a>
+  <a href="#/devices" data-icon="devices">Devices</a>
+  <a href="#/activity" data-icon="activity">Activity</a>
+  <a href="#/wifi" data-icon="wifi">Wi-Fi</a>
+  <a href="#/help" data-icon="help" class="push">Help</a>
+</nav>
 <header>
-<h1>Airwire</h1><span class="tag" id="mode"></span><span class="dim" id="source"></span>
-<div class="stats" id="stats"></div>
-<a class="button" id="save" href="/api/report.html">Save report</a>
+  <span class="pill" id="mode">Starting</span>
+  <span class="where dim" id="source"></span>
+  <a class="button" id="save" href="/api/report.html">Save report</a>
 </header>
-<main id="map">
-<canvas id="sky" role="img" aria-label="Network map. The Devices tab lists the same information."></canvas>
-<div id="legend"><span><i style="background:var(--local)"></i>Your devices</span><span><i style="border:2px solid var(--remote)"></i>Internet</span><span><i style="border:2px solid var(--critical)"></i>Involved in an alert</span></div>
-<div id="empty">Waiting for the first packets</div>
-<section id="card" hidden aria-live="polite"></section>
+<main id="main" tabindex="-1">
+  <div id="page" class="page"></div>
+  <section id="map" hidden aria-label="Network map">
+    <div id="stage">
+      <canvas id="sky" role="img" aria-label="Map of your devices and the internet servers they contact. The Devices page has the same information as a list."></canvas>
+      <div class="over">
+        <div class="switch" id="filter"></div>
+      </div>
+      <div id="caption" role="status" hidden></div>
+      <div id="picked" class="card" hidden></div>
+    </div>
+    <div id="player">
+      <button class="button main" id="play"></button>
+      <div id="track"><canvas id="bars"></canvas><input type="range" id="cursor" min="0" max="0" value="0" aria-label="Move through time"></div>
+      <button class="button" id="now">Show all</button>
+      <p><span id="when"></span><span>Taller bars mean more traffic. Triangles mark problems.</span></p>
+    </div>
+  </section>
 </main>
-<section id="time" aria-label="Timeline">
-<div class="caption"><span id="when"></span><span id="scale"></span></div>
-<button class="button" id="play">Play</button>
-<div id="track"><canvas id="bars"></canvas><input type="range" id="cursor" min="0" max="0" value="0" aria-label="Move through time"></div>
-<button class="button" id="now">Latest</button>
-</section>
-<aside id="side">
-<div role="tablist" aria-label="Details">
-<button role="tab" id="t-story" aria-controls="panel">Story</button><button role="tab" id="t-devices" aria-controls="panel">Devices</button><button role="tab" id="t-sites" aria-controls="panel">Internet</button><button role="tab" id="t-wifi" aria-controls="panel">Wi-Fi</button>
-</div>
-<div id="panel" role="tabpanel" tabindex="0"></div>
-</aside>
 <div id="tip" hidden></div>
 <script id="report" type="application/json"></script>
 <script>
 "use strict";
 // Every name shown here comes off the network, so text is only ever set as text.
-const $=id=>document.getElementById(id);
-function el(tag,props,...kids){
-  const node=document.createElement(tag);
-  for(const [k,v] of Object.entries(props||{})){
-    if(k==="on")for(const [e,f] of Object.entries(v))node.addEventListener(e,f);
-    else if(k==="css")for(const [n,x] of Object.entries(v))node.style.setProperty(n,x);
-    else if(k in node&&k!=="list")node[k]=v;else node.setAttribute(k,v);
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null) continue;
+    if (key === "on") for (const [name, run] of Object.entries(value)) node.addEventListener(name, run);
+    else if (key === "css") for (const [name, x] of Object.entries(value)) node.style.setProperty(name, x);
+    else if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
   }
-  for(const kid of kids.flat())if(kid!=null&&kid!==false)node.append(kid);
+  for (const kid of kids.flat(3)) if (kid != null && kid !== false) node.append(kid);
   return node;
 }
-const SEV=["low","medium","high","critical"];
-const standalone=$("report").textContent.trim()!=="";
-const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
-let S=null,cursor=null,playing=false,tab="story",picked=null,openIncident=undefined,openAlert=null,query="",css={},lastPanel="";
 
-const size=n=>{for(const u of["B","KB","MB","GB","TB"]){if(n<1000||u==="TB")return(n>=10||u==="B"?Math.round(n):n.toFixed(1))+" "+u;n/=1000}};
-const clock=t=>t==null?"":new Date(t*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
-const plural=(n,one,many)=>n.toLocaleString()+" "+(n===1?one:many||one+"s");
-const color=s=>`var(--${s})`;
+const ICONS = {
+  home: "M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z",
+  map: "M12 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM19 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM10.5 8.6 6.3 16M13.5 8.6l4.2 7.4",
+  devices: "M4 5h13v6M4 5v10h7M2 19h9M15 11h6v10h-6zM18 18h.01",
+  activity: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
+  wifi: "M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.7 16a5 5 0 0 1 6.6 0M12 19.5h.01",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 17h.01",
+  shield: "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5",
+  warn: "M12 4 2.5 20h19zM12 10v4.5M12 17.3h.01",
+  arrow: "M4 12h15M13 6l6 6-6 6", long: "M1 12h22M17 6l6 6-6 6",
+  play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14",
+  computer: "M5 5h14v10H5zM2.5 19h19",
+  phone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
+  tv: "M3 5h18v12H3zM8 21h8",
+  camera: "M4 7h4l2-3h4l2 3h4v12H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
+  nas: "M5 3h14v18H5zM5 9h14M5 15h14M15.5 6h.01M15.5 12h.01M15.5 18h.01",
+  printer: "M7 8V3h10v5M7 17H4V8h16v9h-3M7 13.5h10V21H7z",
+  router: "M3 13h18v7H3zM7 16.5h.01M11 16.5h.01M12 13V9.5M8.5 7a5 5 0 0 1 7 0M6 4.3a8.5 8.5 0 0 1 12 0",
+  bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.5.4.5 1 .5 1.6h6c0-.6 0-1.2.5-1.6A6 6 0 0 0 12 3z",
+  speaker: "M7 3h10v18H7zM12 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 7h.01",
+  chip: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3.5 6 3.5 9s-.5 6-3.5 9c-3-3-3.5-6-3.5-9S9 6 12 3z",
+  search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21",
+  key: "M8 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h9M18 12v4M15 12v3",
+  upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
+};
+const KIND = {
+  router: ["router", "Router"], camera: ["camera", "Camera"], printer: ["printer", "Printer"],
+  tv: ["tv", "TV"], nas: ["nas", "Network storage"], speaker: ["speaker", "Speaker"],
+  phone: ["phone", "Phone"], tablet: ["phone", "Tablet"], console: ["tv", "Games console"],
+  "smart home": ["bulb", "Smart home"], computer: ["computer", "Computer"],
+  "virtual machine": ["computer", "Virtual machine"],
+};
+const SEV = ["low", "medium", "high", "critical"];
+const SEV_WORD = { low: "Good to know", medium: "Worth checking", high: "Serious", critical: "Act now" };
+// Dark symbols on the two light status colours keep them readable.
+const sevCss = s => ({ "--c": `var(--${s})`, "--ci": s === "medium" || s === "high" ? "#231400" : "#fff" });
 
-function sevIcon(s){
-  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");
-  svg.setAttribute("viewBox","0 0 14 14");svg.setAttribute("aria-hidden","true");
-  p.setAttribute("d",{low:"M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2Z",medium:"M7 1 13.5 12.5H.5Z",high:"M7 .5 13.5 7 7 13.5.5 7Z",critical:"M4.2.5h5.6l3.7 3.7v5.6l-3.7 3.7H4.2L.5 9.8V4.2Z"}[s]);
-  p.style.fill=color(s);svg.append(p);return svg;
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "i"); svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", ICONS[name]); svg.append(path);
+  return svg;
 }
-const sev=s=>el("span",{className:"sev"},sevIcon(s),s);
+const iconOf = n => !n || !n.local ? "globe" : (KIND[n.kind] || ["chip"])[0];
+const kindOf = n => !n ? "Unknown" : n.local && !n.kind && n.vendor === "Private address" ? "Probably a phone or laptop" : !n.local ? (n.ips.includes(n.label) ? "Unknown server" : "Internet") : (KIND[n.kind] || ["", "Device"])[1];
+const OURS = new Set(["your router", "this computer"]);  // names Airwire gives, not the network
+// Start sentences with a capital, but leave device names exactly as they are.
+const cap = text => !text || S.nodes.some(n => !OURS.has(n.label) && text.startsWith(n.label)) ? text : text[0].toUpperCase() + text.slice(1);
+const nameOf = label => OURS.has(label) ? cap(label) : label;
+const size = n => { for (const u of ["B", "KB", "MB", "GB", "TB"]) { if (n < 1000 || u === "TB") return (n >= 10 || u === "B" ? Math.round(n) : n.toFixed(1)) + " " + u; n /= 1000; } };
+const clock = t => t == null ? "" : new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const plural = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : many || one + "s");
 
-/* ---------- time ---------- */
-const at=()=>cursor==null?Infinity:S.timeline.t0+(cursor+1)*S.timeline.size;
-const lastBucket=()=>Math.max(0,S.timeline.buckets.length-1);
-function setCursor(value){cursor=value;if(value==null)playing=false;renderTime();renderPanel();}
+const standalone = $("report").textContent.trim() !== "";
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let S = null, byId = new Map(), alerts = new Map(), state = new Map();
+let route = ["", ""], query = "", side = "local", lastKey = "";
+const opened = new Set();
+
+/* ---------- shared pieces ---------- */
+const sev = s => el("span", { className: "sev", css: sevCss(s) }, el("i"), SEV_WORD[s]);
+const link = (...parts) => "#/" + parts.map(encodeURIComponent).join("/");
+const real = () => S.incidents.filter(i => i.severity !== "low");
+
+function judge() {
+  // "Suspicious" devices did something. "Affected" devices had it done to them.
+  state = new Map();
+  for (const a of S.alerts) {
+    if (a.severity === "low") continue;
+    for (const [id, word] of [[a.target, "Affected"], [a.actor, "Suspicious"]]) {
+      if (!id) continue;
+      const old = state.get(id), worse = !old || SEV.indexOf(a.severity) > SEV.indexOf(old.severity);
+      if (a.type === "new_device") { if (!old) state.set(id, { word: "New", severity: a.severity }); continue; }
+      if (a.type === "cleartext_login" || a.type === "legacy_tls") { if (!old) state.set(id, { word: "Check", severity: a.severity }); continue; }
+      state.set(id, { word: old && old.word === "Suspicious" ? "Suspicious" : word, severity: worse ? a.severity : old.severity });
+    }
+  }
+}
+function tile(id, name) {
+  const s = state.get(id);
+  return el("span", { className: "tile" + (s ? " bad" : ""), css: s && sevCss(s.severity) }, icon(name || iconOf(byId.get(id))));
+}
+function routeOf(incident, linked) {
+  if (!incident.path.length) return null;
+  const out = [], stop = (id, label) => el(linked && byId.has(id) ? "a" : "span", { className: "stop", href: linked && byId.has(id) ? link("device", id) : null },
+    tile(id), el("span", {}, el("b", {}, nameOf(label)), el("small", {}, kindOf(byId.get(id)))));
+  let last = null;
+  for (const hop of incident.path) {
+    if (hop.from !== last) { if (last) break; out.push(stop(hop.from, hop.from_label)); }
+    out.push(el("span", { className: "hop", css: sevCss(hop.severity) }, hop.verb, icon("long")), stop(hop.to, hop.to_label));
+    last = hop.to;
+  }
+  return el("div", { className: "route" }, out);
+}
+function fold(key, title, ...body) {
+  return el("details", { open: opened.has(key), on: { toggle: ev => ev.target.open ? opened.add(key) : opened.delete(key) } },
+    el("summary", {}, title), body);
+}
+function deviceRow(n) {
+  const s = state.get(n.id);
+  return el("a", { className: "row", href: link("device", n.id) }, tile(n.id),
+    el("div", {}, el("b", {}, nameOf(n.label)), el("p", {}, [kindOf(n), n.vendor !== "Private address" && n.vendor].filter(Boolean).join(", "))),
+    el("div", { className: "end" }, s ? el("span", { className: "sev", css: sevCss(s.severity) }, el("i"), s.word) : el("span", { className: "ok" }, "Normal"),
+      el("p", {}, size(n.up + n.down))));
+}
+const makerOf = n => n.about.maker || (n.vendor === "Private address" ? null : n.vendor);
+const order = n => { const ip = n.ips.find(x => !x.includes(":")); return ip ? ip.split(".").reduce((sum, part) => sum * 256 + +part, 0) : Infinity; };
+const byAddress = () => S.nodes.filter(n => n.local).sort((a, b) => state.has(b.id) - state.has(a.id) || order(a) - order(b));
+const mainAddress = n => n.ips.find(x => !x.includes(":")) || n.ips[0] || "";
+async function findAll() {
+  S.meta.search.state = "running"; render(true);
+  try { await fetch("/api/search", { method: "POST" }); } catch { S.meta.search.state = "idle"; render(true); }
+}
+function finder() {
+  const f = S.meta.search; if (!f || standalone) return null;
+  const busy = f.state === "running";
+  return el("div", { className: "card finder", role: "status" },
+    el("div", {}, el("h3", {}, busy ? "Looking for devices…" : f.error ? "The search didn't work" : f.at ? `Found ${plural(f.found, "other device")}` : "Find every device on your network"),
+      el("p", {}, busy ? "Asking every address who it is. This takes about 15 seconds." : f.error || (f.at ? `Last checked at ${clock(f.at)}. Sleeping devices can be missed, so try again if one isn't here.` : "Quiet devices don't show up by themselves. Airwire can ask each address for its name, model and services."))),
+    el("button", { className: "button main", id: "find", disabled: busy, on: { click: findAll } }, icon("search"), busy ? "Looking…" : f.at ? "Look again" : "Find all devices"));
+}
+function deviceTable(list) {
+  return el("div", { className: "card table" }, el("table", {},
+    el("thead", {}, el("tr", {}, ["Device", "IP address", "Maker", "Hardware address", "Offers", "Status"].map(h => el("th", { scope: "col" }, h)))),
+    el("tbody", {}, list.map(n => { const s = state.get(n.id), offers = [...new Set([...n.about.features || [], ...(n.about.ports || []).map(p => p[1])])];
+      return el("tr", { on: { click: ev => { if (!ev.target.closest("a")) location.hash = link("device", n.id); } } },
+        el("td", {}, el("a", { href: link("device", n.id) }, tile(n.id), el("span", {}, el("b", {}, nameOf(n.label)), el("small", {}, kindOf(n))))),
+        el("td", { className: "mono" }, mainAddress(n)), el("td", {}, makerOf(n) || (n.vendor ? "Hidden" : "Unknown")), el("td", { className: "mono" }, n.mac || "Not seen"),
+        el("td", { title: offers.join(", ") }, offers.length ? offers.slice(0, 2).join(", ") + (offers.length > 2 ? ` +${offers.length - 2}` : "") : ""),
+        el("td", {}, s ? el("span", { className: "sev", css: sevCss(s.severity) }, el("i"), s.word) : el("span", { className: "ok" }, "Normal"))); }))));
+}
+const busiest = local => S.nodes.filter(n => n.local === local).sort((a, b) =>
+  (state.has(b.id) - state.has(a.id)) || b.up + b.down - a.up - a.down);
+
+/* ---------- activity ---------- */
+let A = null, view = "sites", who = "";
+const WAY = { lookup: "Looked up", secure: "Secure connection", open: "Not encrypted" };
+const WAY_TIP = { lookup: "The device asked for this site's address. It may not have opened it.", secure: "Encrypted. Only the site's name can be seen, not the page.", open: "Not encrypted, so anyone on the network could read the full link." };
+const when = t => { const d = new Date(t * 1000); return (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", ") + clock(t); };
+async function loadActivity() {
+  if (standalone || !S || !["activity", "device"].includes(route[0])) return;
+  const next = await (await fetch("/api/activity?since=" + (A ? A.stamp : ""))).json();
+  if (!next.same) { A = next; render(); }
+}
+const deviceName = id => nameOf(byId.get(id)?.label || id);
+const way = w => el("span", { className: w === "open" ? "sev" : "dim", css: w === "open" ? sevCss("medium") : null, title: WAY_TIP[w] }, w === "open" && el("i"), WAY[w]);
+function siteTable(list, showDevice) {
+  return el("div", { className: "card table wide" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Website"), showDevice && el("th", {}, "Device"), el("th", { className: "less" }, "Visits"), el("th", { className: "less" }, "Data"), el("th", { className: "less" }, "Privacy"), el("th", {}, "Last seen"))),
+    el("tbody", {}, list.map(x => el("tr", { title: x.hosts.join("\n"), on: { click: () => { who = x.node; query = x.site; view = "time"; route[0] === "activity" ? render(true) : (keep = true, location.hash = "#/activity"); } } },
+      el("td", {}, el("b", {}, x.site), x.hosts.length > 1 || x.hosts[0] !== x.site ? el("small", { className: "dim", css: { display: "block", "white-space": "normal", "overflow-wrap": "anywhere" } }, x.hosts.slice(0, 2).join(", ").slice(0, 90) + (x.hosts.length > 2 ? ` and ${x.hosts.length - 2} more` : "")) : null),
+      showDevice && el("td", {}, deviceName(x.node)), el("td", { className: "less" }, x.count.toLocaleString()), el("td", { className: "less" }, x.bytes ? size(x.bytes) : ""), el("td", { className: "less" }, way(x.way)), el("td", {}, when(x.last)))))));
+}
+function visitTable(list, showDevice) {
+  return el("div", { className: "card table wide" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Time"), el("th", {}, "Address"), showDevice && el("th", { className: "less" }, "Device"), el("th", { className: "less" }, "Privacy"))),
+    el("tbody", {}, list.map(v => el("tr", { css: { cursor: "default" } }, el("td", { css: { "white-space": "nowrap" } }, when(v.first)),
+      el("td", {}, el("b", {}, v.host), v.path && v.path !== "/" ? el("span", { className: "dim" }, v.path) : null, v.count > 1 && el("span", { className: "dim" }, ` (${v.count} times)`)),
+      showDevice && el("td", { className: "less" }, deviceName(v.node)), el("td", { className: "less" }, way(v.way)))))));
+}
+let keep = false;
+function activity() {
+  if (standalone) return [el("h1", {}, "Activity"), el("p", { className: "lead" }, "Saved reports leave out websites and links, so you can share one without sharing anyone's browsing.")];
+  if (!A) return [el("h1", {}, "Activity"), el("p", { className: "lead dim" }, "Loading…")];
+  const people = [...new Set(A.sites.map(x => x.node))].sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
+  const fits = (x, text) => (!who || x.node === who) && (!query || text.toLowerCase().includes(query));
+  const sites = A.sites.filter(x => fits(x, x.site + " " + x.hosts.join(" ") + " " + deviceName(x.node))), visits = A.visits.filter(v => fits(v, v.host + (v.path || "") + " " + deviceName(v.node)));
+  const list = view === "sites" ? sites : visits, choose = (key, text) => el("button", { ariaPressed: String(view === key), on: { click: () => { view = key; render(true); } } }, text);
+  return [
+    el("div", {}, el("h1", {}, "Activity"), el("p", { className: "lead dim" }, "Websites your devices have contacted since Airwire started, including ones apps use in the background.")),
+    el("div", { className: "section" }, el("div", { className: "tools" }, el("div", { className: "switch", role: "group", ariaLabel: "View" }, choose("sites", "Websites"), choose("time", "Links and times")),
+        el("select", { ariaLabel: "Device", on: { change: ev => { who = ev.target.value; render(true); } } }, el("option", { value: "" }, "All devices"), people.map(id => el("option", { value: id, selected: id === who }, deviceName(id)))),
+        el("input", { type: "search", id: "q", placeholder: "Search websites", ariaLabel: "Search websites", value: query, on: { input: ev => { query = ev.target.value.toLowerCase(); render(true); } } })),
+      list.length ? (view === "sites" ? siteTable : visitTable)(list.slice(0, 300), true) : el("p", { className: "dim" }, query || who ? "Nothing matches." : "Nothing yet. Open a website on this computer and it appears here."),
+      list.length > 300 && el("p", { className: "dim" }, `Showing the latest 300 of ${list.length.toLocaleString()}. Search to narrow it down.`)),
+    setupCard(),
+    limits(),
+  ];
+}
+const limits = () => el("section", { className: "section" }, el("h2", {}, "What this can and can't show"),
+  el("ul", { css: { "max-width": "70ch", "padding-left": "20px" } },
+    S.meta.mode === "live" && el("li", {}, el("b", {}, "Other devices: "), "this computer normally sees only its own browsing. Phones and other computers send theirs straight to the router. ", S.meta.dns ? [el("a", { href: "#/everyone" }, "Let them use Airwire for DNS"), " to include their sites."] : "To include them, run Airwire on the router or a mirror port."),
+    el("li", {}, el("b", {}, "Full links: "), "nearly every site is encrypted, so only its name can be seen. Full links appear for the few that aren't."),
+    el("li", {}, el("b", {}, "Privacy: "), "this list is kept in memory, disappears when Airwire stops, and is left out of saved reports. Tell the people who share your network that you're using it.")));
+
+/* ---------- DNS mode ---------- */
+const FIREWALL = `New-NetFirewallRule -DisplayName "Airwire DNS" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 53 -RemoteAddress LocalSubnet; New-NetFirewallRule -DisplayName "Airwire DNS (TCP)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53 -RemoteAddress LocalSubnet`;
+const dnsOn = () => S.meta.dns && S.meta.dns.state === "on" && !standalone;
+const setupCard = () => S.meta.dns && !standalone && !S.meta.dns.clients.length
+  && el("div", { className: "card finder" }, el("div", {}, el("h3", {}, "See every device's websites"), el("p", {}, dnsOn() ? "DNS mode is on, but no other device uses it yet." : "Phones, TVs and other computers can be included if they use Airwire for DNS.")),
+    el("a", { className: "button main", href: "#/everyone" }, dnsOn() ? "Finish setting up" : "Set it up"));
+async function startDns() {
+  S.meta.dns.state = "starting"; render(true);
+  try { await fetch("/api/dns", { method: "POST" }); } catch { S.meta.dns.state = "off"; render(true); }
+}
+function copyable(text) {
+  const button = el("button", { className: "button", on: { click: async () => { try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Select and copy it"; } } } }, "Copy");
+  return el("div", { className: "copy" }, el("code", {}, text), button);
+}
+function everyone() {
+  const d = S.meta.dns, back = el("a", { className: "back", href: "#/activity" }, icon("arrow"), "Activity"), head = el("h1", {}, "See every device's websites");
+  if (!d || standalone) return [back, head, el("p", { className: "lead" }, "This works while Airwire is watching a live network. Start it with: airwire live --dns")];
+  const list = xs => el("ul", { className: "plain" }, xs.map(x => el("li", {}, x)));
+  const know = el("section", { className: "section" }, el("h2", {}, "Know this first"), list([
+    [el("b", {}, "This computer must stay on and awake. "), "While it sleeps or Airwire is closed, devices that use it can't open websites."],
+    [el("b", {}, "You see site names, not pages. "), "For example youtube.com, but not which video. Only visits from now on are listed."],
+    [el("b", {}, "Some browsing stays hidden. "), "A VPN, iCloud Private Relay, Private DNS on Android or a browser's secure DNS setting goes around it."],
+    [el("b", {}, "Tell the people who use your network. "), "Secretly logging someone's browsing may be illegal."]]));
+  if (d.state !== "on") return [back, el("div", {}, head, el("p", { className: "lead" }, "Before opening a website, a device asks a DNS server for its address. If your devices ask Airwire, it can list those sites for each one. It passes every question to your router and changes nothing in the answers.")),
+    d.error && el("p", { className: "note" }, d.error),
+    el("div", { className: "card finder" }, el("div", {}, el("h3", {}, "Turn on DNS mode"), el("p", {}, "Nothing changes for your devices until you point one at this computer.")),
+      el("button", { className: "button main", disabled: d.state === "starting", on: { click: startDns } }, d.state === "starting" ? "Checking your router…" : "Turn on")), know];
+  const [v4, ...v6] = d.addresses, step = (title, ...body) => el("li", {}, el("div", {}, el("b", {}, title), body));
+  return [back, el("div", {}, head, el("p", { className: "lead" }, d.clients.length ? `Working. ${plural(d.clients.length, "other device")} ${d.clients.length === 1 ? "uses" : "use"} Airwire for DNS.` : "DNS mode is on. Now point a device at this computer.")),
+    d.trouble && el("p", { className: "note" }, `Your router (${d.upstream}) didn't answer the last question. If websites stop opening, put your devices back to automatic DNS.`),
+    d.blocked.length > 0 && el("p", { className: "note" }, `${d.blocked.map(deviceName).join(", ")} asked this computer, but a firewall blocked the question. ${d.windows ? "Do step 1 below." : "Allow incoming port 53 from your local network."}`),
+    d.clients.length > 0 && el("section", { className: "section" }, el("h2", {}, "Devices using it"), el("div", { className: "card list" }, d.clients.map(id => byId.get(id)).filter(Boolean).map(deviceRow))),
+    el("section", { className: "section" }, el("h2", {}, "Set it up"), el("ol", { className: "todo card setup" },
+      step("Let your devices through the firewall", d.windows ? [el("p", {}, "Open PowerShell as administrator and run this once. It accepts DNS questions from your own network only."), copyable(FIREWALL)] : el("p", {}, "If this computer has a firewall, allow incoming port 53 (UDP and TCP) from your local network.")),
+      step("Try one phone first", el("p", {}, "In its Wi-Fi settings, open your network and change DNS from automatic to manual. Remove what's there and enter:"), copyable(v4), el("p", {}, "On iPhone it's under the ⓘ next to the network, then Configure DNS. On Android it's under the network's advanced or IP settings. Open a few websites, and the phone appears on this page.")),
+      step("Then the whole network, if you want", el("p", {}, `In your router, first reserve ${v4} for this computer so it never changes. Then enter it as the only DNS server in the DHCP settings.`), v6.length > 0 && [el("p", {}, "If your router has a separate IPv6 DNS setting, enter this one there. Otherwise many devices go around Airwire."), copyable(v6[0])], el("p", {}, "Devices switch over when they reconnect to the Wi-Fi.")),
+      step("To undo it", el("p", {}, "Set DNS back to automatic on the phone or in the router. Do this before you stop using Airwire.")))),
+    know];
+}
+
+/* ---------- known devices ---------- */
+async function tell(n, change) {
+  const reply = await fetch("/api/device", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mac: n.mac, ...change }) });
+  if (document.activeElement) document.activeElement.blur();
+  if (reply.ok) { const next = await (await fetch("/api/state")).json(); show(next); }
+}
+function identity(n) {
+  if (!n.known || n.own || standalone) return null;
+  const input = el("input", { id: "rename", maxLength: 40, placeholder: "Such as Mum's phone", ariaLabel: "Name for this device", value: n.known.name || "" });
+  const form = el("form", { className: "nameform", on: { submit: ev => { ev.preventDefault(); tell(n, { name: input.value, mine: true }); } } }, input, el("button", { className: "button" }, "Save name"));
+  if (n.known.mine) return el("section", { className: "section" }, el("h2", {}, "Your name for it"), form);
+  return el("section", { className: "card finder ask", css: sevCss("medium") }, el("div", {}, el("h2", {}, "Is this yours?"), el("p", { css: { color: "var(--ink)" } }, `First seen ${when(n.known.since)}. If it belongs to you or a guest, name it or confirm it. If nobody knows it, change your Wi-Fi password.`)),
+    form, el("button", { className: "button main", on: { click: () => tell(n, { mine: true }) } }, "Yes, it's fine"));
+}
+let told = null;
+function announce() {
+  const now = real(); const fresh = told ? now.filter(i => !i.alerts.every(a => told.has(a))) : [];
+  told = told || new Set(); now.forEach(i => i.alerts.forEach(a => told.add(a)));
+  if (S.meta.simulated || !("Notification" in window) || Notification.permission !== "granted") return;
+  for (const i of fresh.slice(0, 3)) { const note = new Notification(cap(i.title), { body: cap(i.first_step || i.todo[0]), tag: i.id }); note.onclick = () => { window.focus(); location.hash = link("problem", i.id); }; }
+}
+const bell = () => S.meta.mode === "live" && !S.meta.finished && !standalone && "Notification" in window && Notification.permission === "default"
+  && el("div", { className: "card finder" }, el("div", {}, el("h3", {}, "Get told when something happens"), el("p", {}, "A notification appears when a new device joins or something looks wrong. Keep this page open, even in the background.")),
+    el("button", { className: "button", on: { click: async () => { await Notification.requestPermission(); render(true); } } }, icon("bell"), "Turn on notifications"));
+
+/* ---------- pages ---------- */
+const CHECKS = [
+  ["search", "Snooping", "Devices scanning your network for a way in"],
+  ["key", "Break-ins", "Password guessing, and passwords sent without protection"],
+  ["wifi", "Fake Wi-Fi", "Look-alike networks and attacks that kick you offline"],
+  ["router", "Spying", "Devices posing as your router to read your traffic"],
+  ["chip", "Hidden malware", "Devices secretly reporting to an unknown server"],
+  ["upload", "Stolen data", "Unusually large uploads leaving your network"],
+];
+const checks = () => el("div", { className: "checks" }, CHECKS.map(([i, title, text]) => el("div", {}, icon(i), el("h3", {}, title), el("p", {}, text))));
+
+function overview() {
+  const problems = real(), urgent = problems.filter(i => SEV.indexOf(i.severity) > 1), m = S.meta;
+  const worst = problems[0], seen = plural(m.devices, "device");
+  const [title, text, tone, sign] = !m.packets && !m.devices ? ["Listening to your network", "Devices appear here as soon as they send something.", "local", "wifi"]
+    : urgent.length ? [plural(urgent.length, "problem needs", "problems need") + " your attention", "Start with the first one.", worst.severity, "warn"]
+    : problems.length ? ["Mostly fine, with " + plural(problems.length, "thing") + " to check", "Nothing here is urgent.", "medium", "warn"]
+    : ["Everything looks normal", m.finished ? `Nothing suspicious in this recording of ${seen}.` : `Airwire is watching ${seen} and hasn't seen anything suspicious.`, "good", "shield"];
+  return [
+    el("div", { className: "status", css: tone in SEV_WORD ? sevCss(tone) : { "--c": `var(--${tone})` } },
+      el("span", { className: "badge" }, icon(sign)), el("div", {}, el("h1", {}, title), el("p", {}, text))),
+    m.warnings.map(w => el("p", { className: "note" }, w)),
+    m.dropped > 0 && el("p", { className: "note" }, `${plural(m.dropped, "packet")} arrived too fast to check, so something may have been missed.`),
+    problems.length > 0 && el("div", { className: "section" }, problems.map((i, n) =>
+      el("a", { className: "card problem" + (n ? "" : " top"), href: link("problem", i.id), css: sevCss(i.severity) },
+        el("div", {}, sev(i.severity), el("h2", {}, cap(i.title)), el("p", { className: n ? "dim" : "" }, cap(i.impact))),
+        el("span", { className: "go" }, icon("arrow")), n ? null : routeOf(i, false)))),
+    bell(),
+    m.devices > 0 && el("section", { className: "section" },
+      el("div", { className: "head" }, el("h2", {}, "Your devices"), el("a", { href: "#/devices" }, `See all ${m.devices}`)),
+      el("div", { className: "card list" }, busiest(true).slice(0, 5).map(deviceRow))),
+    !problems.length && el("section", { className: "section" }, el("h2", {}, "What Airwire is checking for"), checks()),
+  ];
+}
+
+function problem(id) {
+  const i = S.incidents.find(x => x.id === id);
+  if (!i) return [el("a", { className: "back", href: "#/" }, icon("arrow"), "Overview"), el("h1", {}, "This problem is no longer listed"), el("p", {}, "It was probably combined with another one. Go back to the overview to find it.")];
+  return [
+    el("a", { className: "back", href: "#/" }, icon("arrow"), "Overview"),
+    el("div", {}, sev(i.severity), el("h1", { css: { "margin-top": "8px" } }, cap(i.title)), el("p", { className: "lead" }, cap(i.impact))),
+    routeOf(i, true),
+    el("div", { className: "columns" },
+      el("section", { className: "section" }, el("h2", {}, "What to do"),
+        el("div", {}, el("ol", { className: "card todo" }, i.todo.map(s => el("li", {}, cap(s)))),
+          el("p", { className: "maybe" }, el("b", {}, "Could it be harmless? "), i.benign))),
+      el("section", { className: "section" },
+        el("div", { className: "head" }, el("h2", {}, "How it happened"),
+          el("a", { className: "button", href: link("map", i.id) }, icon("play"), "Watch it")),
+        el("ol", { className: "events" }, i.alerts.map(key => {
+          const a = alerts.get(key);
+          return el("li", { css: sevCss(a.severity) }, el("time", {}, clock(a.first)), el("h3", {}, cap(a.title_plain)), el("p", { className: "dim" }, cap(a.story) + "."),
+            fold(key, "How Airwire knows", el("div", { className: "tech" }, el("p", {}, cap(a.why)),
+              el("p", { className: "dim" }, "Harmless explanation: " + a.benign),
+              el("p", {}, "For experts:"), el("ul", {}, a.steps.map(s => el("li", {}, s))),
+              el("p", { className: "dim" }, `Technique: ${a.technique}. Confidence: ${a.confidence}.`),
+              a.evidence && !standalone ? el("a", { className: "button", href: `/api/evidence/${a.id}.pcap` }, `Download ${plural(a.evidence, "evidence packet")}`) : null)));
+        })))),
+  ];
+}
+
+function devices() {
+  const local = side === "local", all = local ? byAddress() : busiest(false), total = local ? S.meta.devices : S.meta.remotes;
+  const match = all.filter(n => !query || [n.label, n.vendor, n.about.maker, n.about.model, kindOf(n), n.mac, ...n.ips].join(" ").toLowerCase().includes(query));
+  const choose = (key, text) => el("button", { ariaPressed: String(side === key), on: { click: () => { side = key; query = ""; render(true); } } }, text);
+  return [
+    el("div", {}, el("h1", {}, "Devices"), el("p", { className: "lead dim" }, local ? "Everything Airwire has seen on your network." : "Websites and servers your devices have contacted.")),
+    local && finder(),
+    el("div", { className: "section" },
+      el("div", { className: "tools" }, el("div", { className: "switch", role: "group", ariaLabel: "Which devices" }, choose("local", "On your network"), choose("remote", "On the internet")),
+        el("input", { type: "search", id: "q", placeholder: "Search by name or address", ariaLabel: "Search", value: query, on: { input: ev => { query = ev.target.value.toLowerCase(); render(true); } } }),
+        local && !standalone && el("a", { className: "button", href: "/api/devices.csv" }, "Save as spreadsheet")),
+      match.length ? local ? deviceTable(match) : el("div", { className: "card list" }, match.map(deviceRow)) : el("p", { className: "dim" }, query ? `Nothing matches “${query}”.` : "Nothing seen yet."),
+      total > all.length && el("p", { className: "dim" }, `Showing the busiest ${all.length} of ${total.toLocaleString()}.`)),
+  ];
+}
+
+function device(id) {
+  const n = byId.get(id);
+  if (!n) return [el("a", { className: "back", href: "#/devices" }, icon("arrow"), "Devices"), el("h1", {}, "This device isn't in the list any more")];
+  const s = state.get(id), mine = S.incidents.filter(i => i.severity !== "low" && i.nodes.includes(id) && !(n.known && !n.known.mine && i.alerts.length === 1 && alerts.get(i.alerts[0])?.type === "new_device"));
+  const visited = A ? A.sites.filter(x => x.node === id) : [];
+  const peers = S.edges.filter(e => e.a === id || e.b === id).map(e => [byId.get(e.a === id ? e.b : e.a), e]);
+  const inside = peers.filter(([p]) => p.local).length, outside = peers.length - inside;
+  const v4 = n.ips.filter(x => !x.includes(":")), v6 = n.ips.filter(x => x.includes(":")), about = n.about, ports = about.ports || [];
+  const web = n.local && v4[0] && [[443, "https"], [80, "http"]].find(([p]) => ports.some(x => x[0] === p));
+  const facts = [["Other names", (n.aka || []).join(", ")], ["IP address", v4.join(", "), 1], ["IPv6 addresses", v6.join(", "), 1], ["Hardware address (MAC)", n.mac, 1],
+    ["Maker", makerOf(n) || (n.vendor === "Private address" ? "Hidden. Phones and laptops do this for privacy." : null)], ["Model", about.model],
+    ["Services", ports.map(([p, name]) => `${name} (port ${p})`).join(", ") || (about.checked ? "None found" : null)],
+    ["Features", (about.features || []).join(", ")], ["Response time", about.ms == null ? null : about.ms < 1 ? "Under 1 ms" : about.ms + " ms"],
+    ["First seen", clock(n.first)], ["Last seen", clock(n.last)]];
+  const deep = [["Services seen in traffic", n.serves.join(", ")], ["TLS fingerprints (JA4)", n.ja4.join(", ")]].filter(f => f[1]);
+  const table = rows => el("dl", { className: "facts" }, rows.filter(f => f[1]).map(([k, v, mono]) => [el("dt", {}, k), el("dd", { className: mono ? "mono" : "" }, v)]));
+  return [
+    el("a", { className: "back", href: "#/devices" }, icon("arrow"), "Devices"),
+    el("div", { className: "status", css: s ? sevCss(s.severity) : { "--c": "var(--sunk)", "--ci": "var(--ink)" } },
+      el("span", { className: "badge" }, icon(iconOf(n))), el("div", {}, el("h1", {}, nameOf(n.label)),
+        el("p", {}, `${kindOf(n)}. Sent ${size(n.up)} and received ${size(n.down)}` + (n.local ? `, talking to ${plural(inside, "device")} and ${plural(outside, "internet server")}.` : `, contacted by ${plural(inside, "device")}.`)))),
+    identity(n),
+    mine.length > 0 && el("section", { className: "section" }, el("h2", {}, "Problems involving it"), mine.map(i =>
+      el("a", { className: "card problem", href: link("problem", i.id), css: sevCss(i.severity) }, el("div", {}, sev(i.severity), el("h3", { css: { "margin-top": "4px" } }, cap(i.title))), el("span", { className: "go" }, icon("arrow"))))),
+    el("section", { className: "section" }, el("div", { className: "head" }, el("h2", {}, "Details"),
+        web && el("a", { className: "button", href: `${web[1]}://${v4[0]}/`, target: "_blank", rel: "noopener noreferrer" }, "Open its web page")),
+      el("div", { className: "card details" }, table(facts)),
+      n.local && !about.checked && S.meta.search && !standalone && el("p", { className: "dim" }, "Use Find all devices on the Devices page to fill in more.")),
+    n.local && !standalone && n.kind !== "router" && el("section", { className: "section" }, el("div", { className: "head" }, el("h2", {}, "Websites"),
+        visited.length > 0 && el("a", { href: "#/activity", on: { click: () => { who = id; view = "time"; keep = true; } } }, "See links and times")),
+      visited.length ? siteTable(visited.slice(0, 15), false)
+        : el("div", { className: "card details" }, n.own || S.meta.mode !== "live" || S.meta.dns?.clients.includes(id) ? el("p", { className: "dim" }, "None seen yet.")
+          : [el("h3", {}, "Airwire can't see this from here"), el("p", { className: "dim", css: { "margin-top": "4px", "max-width": "70ch" } }, "This device sends its browsing straight to the router, so it never passes this computer. ", S.meta.dns ? "It can be included if it uses Airwire for DNS." : "To include it, run Airwire on the router or a mirror port."), S.meta.dns && el("a", { className: "button", href: "#/everyone", css: { "margin-top": "12px", display: "inline-flex" } }, "Set it up")])),
+    peers.length > 0 && el("section", { className: "section" }, el("h2", {}, "Talks to"),
+      el("div", { className: "card list" }, peers.slice(0, 12).map(([p, e]) => el("a", { className: "row", href: link("device", p.id) }, tile(p.id),
+        el("div", {}, el("b", {}, nameOf(p.label)), el("p", {}, e.services.join(", "))), el("div", { className: "end" }, size(e.bytes)))))),
+    deep.length > 0 && fold("device", "Technical details", el("div", { className: "tech" }, table(deep))),
+  ];
+}
+
+const SAFETY = {
+  Open: ["medium", "Not private", "No password. Others nearby can read unprotected traffic."],
+  WEP: ["high", "Unsafe", "Uses WEP, which can be broken in minutes."],
+  WPA: ["medium", "Outdated", "Uses the first version of WPA. Switch it to WPA2 or WPA3."],
+};
+function wifi() {
+  const twins = new Set(S.alerts.filter(a => a.type === "evil_twin" || a.type === "wifi_karma").map(a => a.actor));
+  const rate = ap => twins.has("ap:" + ap.bssid) ? ["high", "Possible fake", "Copies the name of another network. Don't join it."]
+    : SAFETY[ap.security] || [null, ap.security ? "Protected" : "Unknown", ap.security ? `Uses ${ap.security}.` : "Its security isn't known."];
+  const rank = r => r[0] ? SEV.indexOf(r[0]) : -1;
+  const list = S.aps.map(ap => [ap, rate(ap)]).sort((a, b) => rank(b[1]) - rank(a[1]) || (b[0].signal ?? -999) - (a[0].signal ?? -999));
+  const strength = v => v == null ? "" : v > -60 ? "Strong signal" : v > -75 ? "Medium signal" : "Weak signal";
+  return [
+    el("div", {}, el("h1", {}, "Wi-Fi nearby"), el("p", { className: "lead dim" }, list.length ? "Networks your computer can hear, and whether they're safe to join." : "No Wi-Fi networks seen yet.")),
+    list.length > 0 && el("div", { className: "card list" }, list.map(([ap, [tone, word, text]]) => el("div", { className: "row" },
+      el("span", { className: "tile" + (tone ? " bad" : ""), css: tone && sevCss(tone) }, icon("wifi")),
+      el("div", {}, el("b", {}, ap.ssid || "Hidden network"), el("p", {}, text), el("p", { className: "mono" }, ap.bssid + (ap.channel ? `, channel ${ap.channel}` : ""))),
+      el("div", { className: "end" }, tone ? el("span", { className: "sev", css: sevCss(tone) }, el("i"), word) : el("span", { className: "ok" }, word), el("p", {}, strength(ap.signal)))))),
+    !S.meta.wifi_frames && el("p", { className: "dim" }, "This list comes from your operating system. To also catch attacks that kick devices offline, you need a Wi-Fi adapter with monitor mode and the --monitor option."),
+  ];
+}
+
+function help() {
+  const row = (tone, word, text) => el("div", { className: "row" }, el("span", { className: "tile bad", css: sevCss(tone) }, icon("warn")), el("div", {}, el("b", {}, word), el("p", {}, text)), el("span"));
+  return [
+    el("div", {}, el("h1", {}, "What Airwire does"), el("p", { className: "lead" }, "Think of it as a security camera for your network. It listens to the traffic your computer can see, works out which devices are there, and warns you when one behaves like it's attacking or has been attacked."),
+      el("p", { className: "lead" }, "It only watches, with two exceptions that you start yourself: Find all devices asks each device who it is, and DNS mode passes your devices' DNS questions to your router. It never blocks anything or sends your data anywhere, and it doesn't store passwords. It remembers which devices belong here, in a small file on this computer.")),
+    el("section", { className: "section" }, el("h2", {}, "What it checks for"), checks()),
+    el("section", { className: "section" }, el("h2", {}, "What the warnings mean"), el("div", { className: "card list" },
+      row("critical", "Act now", "Something was probably broken into. Do the first step straight away."),
+      row("high", "Serious", "This looks like an attack. Deal with it today."),
+      row("medium", "Worth checking", "It may be harmless. Check when you have a moment."))),
+    el("section", { className: "section" }, el("h2", {}, "What it can't see"),
+      el("p", { css: { "max-width": "66ch" } }, "On most networks your computer sees its own traffic, plus messages sent to everyone. To watch every device fully, run Airwire on your router or a mirror port. It can't read encrypted content, and it can miss attacks, so a quiet screen isn't proof that you're safe.")),
+  ];
+}
+
+/* ---------- drawing pages ---------- */
+const PAGES = { "": overview, problem, devices, device, activity, everyone, wifi, help };
+function render(force) {
+  if (!S) return;
+  const [name, arg] = route, onMap = name === "map";
+  $("page").hidden = onMap; $("map").hidden = !onMap;
+  const count = real().filter(i => SEV.indexOf(i.severity) > 1).length;
+  for (const a of document.querySelectorAll("nav a")) {
+    const target = a.getAttribute("href").slice(2);
+    const here = target === name || (target === "" && (name === "problem" || !(name in PAGES) && !onMap)) || (target === "devices" && name === "device") || (target === "activity" && name === "everyone");
+    here ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    if (!target) { a.querySelector(".count")?.remove(); if (count) a.append(el("span", { className: "count", title: "Problems needing attention" }, String(count))); }
+  }
+  if (onMap) return;
+  // Rebuild only when something shown has changed, so reading isn't interrupted.
+  const coarse = n => [n.id, n.label, n.kind, n.about.checked, n.ips.length, n.known, Math.round(Math.log(1 + n.up + n.down) * 3)];
+  const key = JSON.stringify([route, side, query, S.incidents, S.alerts.length, S.meta.warnings, S.meta.dropped > 0, S.meta.finished, S.meta.search, S.meta.dns && { ...S.meta.dns, asked: 0 }, ['activity', 'device'].includes(name) && A && A.stamp,
+    name === "wifi" ? S.aps.map(a => [a.bssid, a.ssid, a.security, Math.round((a.signal ?? 0) / 8)]) : S.nodes.map(coarse)]);
+  if (key === lastKey && !force) return;
+  if (!force && document.activeElement?.id === "rename") return;  // someone is typing a name
+  lastKey = key;
+  const page = $("page"), focusable = () => [...page.querySelectorAll("a,button,input,summary")];
+  const held = page.contains(document.activeElement) ? focusable().indexOf(document.activeElement) : -1;
+  const caret = document.activeElement?.selectionStart, y = $("main").scrollTop;
+  page.replaceChildren(...(PAGES[name] || overview)(arg).flat(2).filter(Boolean));
+  $("main").scrollTop = y;
+  const again = held >= 0 && focusable()[held];
+  if (again) { again.focus({ preventScroll: true }); if (again.id === "q") again.setSelectionRange(caret, caret); }
+}
+function navigate() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").map(p => { try { return decodeURIComponent(p); } catch { return ""; } });
+  route = [parts[0] || "", parts[1] || ""];
+  if (!keep) query = who = ""; else if (route[0] === "activity" && who && !A?.sites.some(x => x.site === query)) query = "";
+  keep = false;
+  render(true); $("main").scrollTop = 0;
+  if (route[0] === "map" && S) openMap(route[1]);
+}
+addEventListener("hashchange", () => { navigate(); $("main").focus({ preventScroll: true }); });
 
 /* ---------- map ---------- */
-const sky=$("sky"),g=sky.getContext("2d");
-let spots=new Map(),W=0,H=0,hover=null,byId=new Map(),flagged=new Map(),paths=new Map();
+const sky = $("sky"), g = sky.getContext("2d");
+let W = 0, H = 0, spots = new Map(), hover = null, picked = null, focus = null, only = false, cursor = null, playing = false, css = {}, marks = new Map(), lines = new Map();
+const shapes = Object.fromEntries(Object.entries(ICONS).map(([k, d]) => [k, new Path2D(d)]));
+const lastBucket = () => Math.max(0, S.timeline.buckets.length - 1);
+const at = () => cursor == null ? Infinity : S.timeline.t0 + (cursor + 1) * S.timeline.size;
 
-function layout(){
-  const locals=S.nodes.filter(n=>n.local),router=locals.find(n=>n.kind==="router");
-  const ring=locals.filter(n=>n!==router).sort((a,b)=>a.first-b.first||(a.id<b.id?-1:1));
-  const cx=W/2,cy=H/2+8,rx=Math.max(80,W/2-Math.min(150,W*.2)),ry=Math.max(80,H/2-52),aim=new Map(),target=new Map();
-  if(router)target.set(router.id,[cx,cy,0]);
-  ring.forEach((n,i)=>{
-    const a=i/ring.length*Math.PI*2-Math.PI/2,row=ring.length>26?(i%2?.62:.42):.5;
-    aim.set(n.id,a);target.set(n.id,[cx+Math.cos(a)*rx*row,cy+Math.sin(a)*ry*row,a]);
+function openMap(id) {
+  focus = S.incidents.find(i => i.id === id) || null;
+  picked = null; only = Boolean(focus); cursor = null; playing = false;
+  resize(); if (still || standalone) settle();
+  if (focus) { cursor = Math.max(0, Math.floor((focus.first - S.timeline.t0) / S.timeline.size) - 3); playing = true; }
+  refreshMap();
+}
+// On a phone the devices need nearly all the width, so servers move to the edge unlabelled.
+const narrow = () => W < 600;
+function zone() { const cx = W / 2, cy = (H + 34) / 2; if (narrow()) return { cx, cy: cy - 14, rx: W / 2 - 14, ry: Math.max(90, H / 2 - 62), hold: .86 }; return { hold: .82, cx, cy, rx: Math.max(90, W / 2 - Math.min(150, W * .19)), ry: Math.max(90, H / 2 - 74) }; }
+function layout() {
+  const { cx, cy, rx, ry, hold } = zone(), locals = S.nodes.filter(n => n.local), router = locals.find(n => n.kind === "router"), aim = new Map(), to = new Map();
+  const ring = locals.filter(n => n !== router).sort((a, b) => a.first - b.first || (a.id < b.id ? -1 : 1));
+  if (router) to.set(router.id, [cx, cy, 0]);
+  ring.forEach((n, i) => {
+    const a = i / ring.length * Math.PI * 2 - Math.PI / 2, row = (ring.length > 18 ? (i % 2 ? .68 : .42) : .6) * (narrow() ? 1.08 : 1);
+    aim.set(n.id, a); to.set(n.id, [cx + Math.cos(a) * rx * row, cy + Math.sin(a) * ry * row, a]);
   });
-  const pull=new Map();
-  for(const e of S.edges)for(const [me,peer] of[[e.a,e.b],[e.b,e.a]])if(aim.has(peer)&&!aim.has(me)){
-    const v=pull.get(me)||[0,0],w=Math.sqrt(e.bytes);v[0]+=Math.cos(aim.get(peer))*w;v[1]+=Math.sin(aim.get(peer))*w;pull.set(me,v);
+  const pull = new Map();
+  for (const e of S.edges) for (const [me, peer] of [[e.a, e.b], [e.b, e.a]]) if (aim.has(peer) && !aim.has(me)) {
+    const v = pull.get(me) || [0, 0], w = Math.sqrt(e.bytes); v[0] += Math.cos(aim.get(peer)) * w; v[1] += Math.sin(aim.get(peer)) * w; pull.set(me, v);
   }
-  const angle=n=>{const v=pull.get(n.id)||[0,1];return Math.atan2(v[1],v[0])};
-  const far=S.nodes.filter(n=>!n.local).map(n=>[angle(n),n]).sort((a,b)=>a[0]-b[0]||(a[1].id<b[1].id?-1:1));
-  // Even spacing, rotated so the ring lines up with where its peers sit.
-  let sx=0,sy=0;far.forEach(([a],i)=>{const d=a-i/far.length*Math.PI*2;sx+=Math.cos(d);sy+=Math.sin(d)});
-  const turn=Math.atan2(sy,sx);
-  far.forEach(([,n],i)=>{const a=i/far.length*Math.PI*2+turn;target.set(n.id,[cx+Math.cos(a)*rx,cy+Math.sin(a)*ry,a])});
-  const next=new Map();
-  for(const [id,[x,y,a]] of target){const o=spots.get(id);next.set(id,{x:o?o.x:cx+(x-cx)*.6,y:o?o.y:cy+(y-cy)*.6,tx:x,ty:y,a})}
-  spots=next;
+  const far = S.nodes.filter(n => !n.local).map(n => { const v = pull.get(n.id) || [0, 1]; return [Math.atan2(v[1], v[0]), n]; }).sort((a, b) => a[0] - b[0] || (a[1].id < b[1].id ? -1 : 1));
+  let sx = 0, sy = 0; far.forEach(([a], i) => { const d = a - i / far.length * Math.PI * 2; sx += Math.cos(d); sy += Math.sin(d); });
+  const turn = Math.atan2(sy, sx);
+  far.forEach(([, n], i) => { const a = i / far.length * Math.PI * 2 + turn; to.set(n.id, [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, a]); });
+  const next = new Map();
+  for (const [id, [x, y, a]] of to) { const o = spots.get(id); next.set(id, { x: o ? o.x : x, y: o ? o.y : y, tx: x, ty: y, a }); }
+  spots = next;
 }
-function flags(){
-  flagged=new Map();paths=new Map();const now=at();
-  const focus=S.incidents.find(i=>i.id===openIncident);
-  for(const a of S.alerts){
-    if(a.first>now||a.severity==="low"||(focus&&!focus.alerts.includes(a.id)))continue;
-    for(const id of[a.actor,a.target])if(id&&(!flagged.has(id)||SEV.indexOf(flagged.get(id))<SEV.indexOf(a.severity)))flagged.set(id,a.severity);
-    if(a.actor&&a.target)for(const k of[a.actor+" "+a.target,a.target+" "+a.actor])if(!paths.has(k)||SEV.indexOf(paths.get(k))<SEV.indexOf(a.severity))paths.set(k,a.severity);
+function settle() { for (const s of spots.values()) { s.x = s.tx; s.y = s.ty; } }
+function readCss() { const s = getComputedStyle(document.documentElement); for (const k of ["bg", "panel", "sunk", "ink", "dim", "line", "local", "edge", "low", "medium", "high", "critical"]) css[k] = s.getPropertyValue("--" + k).trim(); }
+function resize() {
+  const box = $("stage"), d = devicePixelRatio || 1; if (!box.clientWidth || !S) return;
+  W = box.clientWidth; H = box.clientHeight; sky.width = W * d; sky.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  layout(); if (still || standalone) settle(); drawBars(); paint(performance.now());
+}
+function shownAlerts() {
+  const now = at();
+  return S.alerts.filter(a => a.first <= now && a.severity !== "low" && (!focus || focus.alerts.includes(a.id)));
+}
+function refreshMap() {
+  if ($("map").hidden || !S) return;
+  marks = new Map(); lines = new Map();
+  const worse = (m, k, s) => { if (!m.has(k) || SEV.indexOf(m.get(k)) < SEV.indexOf(s)) m.set(k, s); }, live = shownAlerts();
+  for (const a of live) {
+    for (const id of [a.actor, a.target]) if (id) worse(marks, id, a.severity);
+    if (a.actor && a.target) { worse(lines, a.actor + " " + a.target, a.severity); worse(lines, a.target + " " + a.actor, a.severity); }
   }
+  const newest = live.reduce((x, a) => !x || a.first >= x.first ? a : x, null);
+  const show = newest && cursor != null; $("caption").hidden = !show;
+  if (show && $("caption").textContent !== cap(newest.title_plain)) $("caption").textContent = cap(newest.title_plain);
+  const choose = (value, text) => el("button", { ariaPressed: String(only === value), on: { click: () => { only = value; if (!value) focus = null; refreshMap(); } } }, text);
+  $("filter").replaceChildren(choose(false, "Everything"), choose(true, focus ? "This problem" : "Problems only"));
+  $("play").replaceChildren(icon(playing ? "pause" : "play"), el("span", { className: "word" }, playing ? "Pause" : "Replay"));
+  $("play").setAttribute("aria-label", playing ? "Pause" : "Replay");
+  $("now").textContent = S.meta.finished ? "Show all" : "Back to live"; $("now").disabled = cursor == null;
+  renderPicked(); drawBars();
 }
-function recent(edge){
-  const end=cursor==null?lastBucket():cursor,span=Math.max(2,Math.ceil(6/S.timeline.size));let sum=0;
-  for(let i=edge.buckets.length-1;i>=0;i--){const [b,v]=edge.buckets[i];if(b>end)continue;if(b<=end-span)break;sum+=v}
+function renderPicked() {
+  const n = byId.get(picked), box = $("picked"); box.hidden = !n; if (!n) return;
+  const s = state.get(n.id);
+  box.replaceChildren(el("div", { css: { display: "flex", gap: "12px", "align-items": "center" } }, tile(n.id), el("div", {}, el("h3", {}, nameOf(n.label)), el("p", { className: "dim" }, kindOf(n)))),
+    s ? el("span", { className: "sev", css: sevCss(s.severity) }, el("i"), s.word) : null,
+    el("p", { className: "dim" }, `Sent ${size(n.up)}, received ${size(n.down)}`), el("a", { className: "button", href: link("device", n.id) }, "See details"));
+}
+function recent(edge) {
+  const end = cursor == null ? lastBucket() : cursor, span = Math.max(2, Math.ceil(6 / S.timeline.size)); let sum = 0;
+  for (let i = edge.buckets.length - 1; i >= 0; i--) { const [b, v] = edge.buckets[i]; if (b > end) continue; if (b <= end - span) break; sum += v; }
   return sum;
 }
-function readCss(){const s=getComputedStyle(document.documentElement);for(const k of["bg","panel","ink","dim","line","local","remote","edge","low","medium","high","critical"])css[k]=s.getPropertyValue("--"+k).trim()}
-function resize(){
-  const d=devicePixelRatio||1;W=$("map").clientWidth;H=$("map").clientHeight;
-  sky.width=W*d;sky.height=H*d;g.setTransform(d,0,0,d,0,0);
-  if(S){layout();if(still||standalone)settle();renderTime();paint(performance.now())}
-}
-function settle(){for(const s of spots.values()){s.x=s.tx;s.y=s.ty}}
-const radius=n=>n.kind==="router"?15:Math.min(17,(n.local?8:5)+Math.log10(1+(n.up+n.down)/20000)*2);
+function visible(n) { return n.first <= at() || marks.has(n.id); }
 
-function draw(ms){paint(ms);requestAnimationFrame(draw)}
-function paint(ms){
-  if(!S)return;
-  g.clearRect(0,0,W,H);
-  for(const s of spots.values()){s.x+=(s.tx-s.x)*.12;s.y+=(s.ty-s.y)*.12}
-  const now=at(),cx=W/2,cy=H/2+8,overview=cursor==null&&S.meta.finished;
-  const focus=S.incidents.find(i=>i.id===openIncident),chosen=picked||hover;
-  for(const e of S.edges){
-    if(e.first>now)continue;
-    const a=spots.get(e.a),b=spots.get(e.b);if(!a||!b)continue;
-    const load=overview?0:recent(e),bad=paths.get(e.a+" "+e.b);
-    const touched=chosen&&(e.a===chosen||e.b===chosen);
-    let mx=(a.x+b.x)/2+(cx-(a.x+b.x)/2)*.28,my=(a.y+b.y)/2+(cy-(a.y+b.y)/2)*.28;
-    const far=Math.hypot(a.x-b.x,a.y-b.y);
+function frame(ms) { if (!$("map").hidden) paint(ms); requestAnimationFrame(frame); }
+function paint(ms) {
+  if (!S || !W) return;
+  g.clearRect(0, 0, W, H);
+  for (const s of spots.values()) { s.x += (s.tx - s.x) * .14; s.y += (s.ty - s.y) * .14; }
+  const { cx, cy, rx, ry, hold } = zone(), labels = [], chosen = picked || hover, crowd = S.nodes.filter(n => n.local).length;
+  const R = crowd > 60 ? 9 : crowd > 26 ? 13 : W < 600 ? 15 : 21, overall = cursor == null && S.meta.finished;
+  g.beginPath(); g.ellipse(cx, cy, rx * hold, ry * (hold + .1), 0, 0, 7); g.fillStyle = css.panel; g.fill(); g.strokeStyle = css.line; g.lineWidth = 1; g.stroke();
+  g.font = '600 14px system-ui,"Segoe UI",sans-serif'; g.fillStyle = css.dim; g.textAlign = "center";
+  g.fillText("Your network", cx, cy - ry * (hold + .1) + 24);
+  const quiet = id => (only && !marks.has(id)) || (chosen && id !== chosen && !S.edges.some(e => (e.a === chosen && e.b === id) || (e.b === chosen && e.a === id)));
+  for (const e of S.edges) {
+    const a = spots.get(e.a), b = spots.get(e.b), bad = lines.get(e.a + " " + e.b), mine = chosen && (e.a === chosen || e.b === chosen);
+    if (!a || !b || (e.first > at() && !bad) || (only && !bad && !mine)) continue;
+    let mx = (a.x + b.x) / 2 + (cx - (a.x + b.x) / 2) * .26, my = (a.y + b.y) / 2 + (cy - (a.y + b.y) / 2) * .26;
+    const far = Math.hypot(a.x - b.x, a.y - b.y) || 1;
     // Bow around the centre, so a line between opposite devices doesn't seem to touch the router.
-    if(Math.hypot(mx-cx,my-cy)<45&&Math.hypot(a.x-cx,a.y-cy)>45&&Math.hypot(b.x-cx,b.y-cy)>45){mx+=(b.y-a.y)/far*95;my-=(b.x-a.x)/far*95}
-    g.beginPath();g.moveTo(a.x,a.y);g.quadraticCurveTo(mx,my,b.x,b.y);
-    g.strokeStyle=bad?css[bad]:touched?css.ink:css.edge;
-    g.globalAlpha=touched?.9:chosen?.08:bad?.85:focus?.12:load?.75:overview?.4:.16;
-    g.lineWidth=bad||touched?2:overview?Math.min(3,.6+Math.log10(1+e.bytes/1e5)*.8):load?1.6:1;g.stroke();
-    if(load&&!still&&g.globalAlpha>.2){
-      g.fillStyle=bad?css[bad]:css.local;g.globalAlpha=.95;
-      const n=Math.min(4,1+Math.floor(Math.log10(1+load/2000)));
-      for(let i=0;i<n;i++){const t=(ms/1500+i/n+e.a.length*.13)%1,u=1-t;
-        g.beginPath();g.arc(u*u*a.x+2*u*t*mx+t*t*b.x,u*u*a.y+2*u*t*my+t*t*b.y,2.1,0,7);g.fill()}
+    if (Math.hypot(mx - cx, my - cy) < 45 && Math.hypot(a.x - cx, a.y - cy) > 45 && Math.hypot(b.x - cx, b.y - cy) > 45) { mx += (b.y - a.y) / far * 95; my -= (b.x - a.x) / far * 95; }
+    const load = overall ? 0 : recent(e);
+    g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(mx, my, b.x, b.y);
+    g.strokeStyle = bad ? css[bad] : mine ? css.local : css.edge; g.lineWidth = bad ? 3.5 : mine ? 2.5 : load ? 2 : 1.2;
+    g.globalAlpha = chosen && !mine ? .12 : bad || mine ? 1 : load ? .9 : overall ? .5 : .28; g.stroke();
+    if ((load || (bad && overall)) && !still && g.globalAlpha > .2) {
+      g.fillStyle = bad ? css[bad] : css.local; g.globalAlpha = 1;
+      for (let i = 0; i < 2; i++) { const t = (ms / 1700 + i / 2 + e.a.length * .13) % 1, u = 1 - t; g.beginPath(); g.arc(u * u * a.x + 2 * u * t * mx + t * t * b.x, u * u * a.y + 2 * u * t * my + t * t * b.y, bad ? 4.5 : 3, 0, 7); g.fill(); }
     }
   }
-  const named=new Set(S.nodes.filter(n=>!n.local).slice(0,26).map(n=>n.id)),crowd=S.nodes.filter(n=>n.local).length>44;
-  g.font='12.5px system-ui,"Segoe UI",sans-serif';g.lineJoin="round";
-  for(const n of S.nodes){
-    const s=spots.get(n.id);if(!s||n.first>now)continue;
-    const r=radius(n),mark=flagged.get(n.id),me=n.id===chosen;
-    const off=(focus&&!focus.nodes.includes(n.id)&&!me)||(chosen&&!me&&!S.edges.some(e=>(e.a===chosen&&e.b===n.id)||(e.b===chosen&&e.a===n.id)));
-    g.globalAlpha=off?.28:1;
-    g.beginPath();g.arc(s.x,s.y,r+2,0,7);g.fillStyle=css.bg;g.fill();
-    g.beginPath();g.arc(s.x,s.y,r,0,7);
-    if(n.local){g.fillStyle=css.local;g.fill();if(n.kind==="router"){g.beginPath();g.arc(s.x,s.y,r-5,0,7);g.strokeStyle=css.bg;g.lineWidth=2;g.stroke()}}
-    else{g.strokeStyle=css.remote;g.lineWidth=2;g.stroke()}
-    if(mark){g.beginPath();g.arc(s.x,s.y,r+5,0,7);g.strokeStyle=css[mark];g.lineWidth=2.5;g.stroke()}
-    if(mark||me||(n.local?!crowd||n.kind==="router":named.has(n.id))){
-      const text=n.label.length>26?n.label.slice(0,25)+"…":n.label;let x=s.x,y=s.y+r+18;g.textAlign="center";
-      if(!n.local){const side=Math.cos(s.a);if(Math.abs(side)>.35){g.textAlign=side>0?"left":"right";x=s.x+Math.sign(side)*(r+(mark?11:7));y=s.y+4}else y=Math.sin(s.a)<0?s.y-r-(mark?12:8):s.y+r+(mark?20:16)}
-      g.strokeStyle=css.bg;g.lineWidth=4;g.strokeText(text,x,y);
-      g.fillStyle=mark||n.local?css.ink:css.dim;g.fillText(text,x,y);
+  const named = new Set(S.nodes.filter(n => !n.local).slice(0, narrow() ? 0 : 22).map(n => n.id));
+  g.lineJoin = g.lineCap = "round";
+  for (const n of S.nodes) {
+    const s = spots.get(n.id), mark = marks.get(n.id); if (!s || !visible(n)) continue;
+    const r = n.local ? (n.kind === "router" ? R + 4 : R) : mark ? Math.min(R, 17) : 6, faded = quiet(n.id);
+    g.globalAlpha = faded ? .22 : 1;
+    g.beginPath(); g.arc(s.x, s.y, r, 0, 7); g.fillStyle = mark ? css[mark] : n.local ? css.sunk : css.edge; g.fill();
+    if (n.id === chosen) { g.beginPath(); g.arc(s.x, s.y, r + 4, 0, 7); g.strokeStyle = css.local; g.lineWidth = 3; g.stroke(); }
+    if (r > 8) {
+      const k = r * 1.12 / 24; g.save(); g.translate(s.x - 12 * k, s.y - 12 * k); g.scale(k, k); g.lineWidth = 1.9;
+      g.strokeStyle = mark ? (mark === "critical" ? "#fff" : "#231400") : css.ink; g.stroke(shapes[iconOf(n)]); g.restore();
+    }
+    if (faded && !(n.local && crowd <= 26)) continue;
+    if (mark || n.id === chosen || (n.local ? crowd <= 40 || n.kind === "router" : named.has(n.id))) {
+      const label = nameOf(n.label), most = narrow() ? 14 : 24, text = label.length > most ? label.slice(0, most - 1) + "…" : label; let x = s.x, y = s.y + r + 18; g.textAlign = "center";
+      if (!n.local && !narrow()) { const cos = Math.cos(s.a); if (Math.abs(cos) > .35) { g.textAlign = cos > 0 ? "left" : "right"; x += Math.sign(cos) * (r + 8); y = s.y + 5; } else y = Math.sin(s.a) < 0 ? s.y - r - 9 : s.y + r + 18; }
+      const font = `${mark || n.id === chosen ? 650 : 500} ${narrow() ? 12.5 : 14}px system-ui,"Segoe UI",sans-serif`, align = g.textAlign, alpha = g.globalAlpha;
+      labels.push(() => {
+      g.font = font; g.textAlign = align; g.globalAlpha = alpha;
+      const wide = g.measureText(text).width, left = align === "center" ? wide / 2 : align === "right" ? wide : 0;
+      x = Math.max(left + 6, Math.min(W - 6 - (wide - left), x));
+      g.strokeStyle = n.local ? css.panel : css.bg; g.lineWidth = 4; g.strokeText(text, x, y); g.fillStyle = n.local || mark ? css.ink : css.dim; g.fillText(text, x, y);
+      });
     }
   }
-  g.globalAlpha=1;
+  // Names go on last so no icon or line can cover them.
+  for (const draw of labels) draw();
+  g.globalAlpha = 1;
 }
-function hit(ev){
-  const box=sky.getBoundingClientRect(),x=ev.clientX-box.left,y=ev.clientY-box.top;let best=null,d=22;
-  for(const n of S?S.nodes:[]){const s=spots.get(n.id);if(!s||n.first>at())continue;const q=Math.hypot(s.x-x,s.y-y);if(q<d){d=q;best=n.id}}
+function hit(ev) {
+  const box = sky.getBoundingClientRect(), x = ev.clientX - box.left, y = ev.clientY - box.top; let best = null, d = 26;
+  for (const n of S ? S.nodes : []) { const s = spots.get(n.id); if (!s || !visible(n)) continue; const q = Math.hypot(s.x - x, s.y - y); if (q < d) { d = q; best = n.id; } }
   return best;
 }
-function tip(ev,text){const t=$("tip");t.hidden=!text;if(!text)return;t.textContent=text;t.style.left=Math.min(innerWidth-t.offsetWidth-8,ev.clientX+14)+"px";t.style.top=Math.min(innerHeight-t.offsetHeight-8,ev.clientY+14)+"px"}
-sky.addEventListener("pointermove",ev=>{hover=hit(ev);sky.style.cursor=hover?"pointer":"";const n=byId.get(hover);tip(ev,n?`${n.label}: ${size(n.up)} sent, ${size(n.down)} received`:"")});
-sky.addEventListener("pointerleave",ev=>{hover=null;tip(ev,"")});
-sky.addEventListener("click",ev=>pick(hit(ev)));
-function pick(id){picked=id===picked?null:id;renderCard()}
+function tip(ev, text) { const t = $("tip"); t.hidden = !text; if (!text) return; t.textContent = text; t.style.left = Math.min(innerWidth - t.offsetWidth - 8, ev.clientX + 14) + "px"; t.style.top = Math.max(8, ev.clientY - t.offsetHeight - 12) + "px"; }
+sky.addEventListener("pointermove", ev => { hover = hit(ev); sky.style.cursor = hover ? "pointer" : ""; const n = byId.get(hover); tip(ev, n && n.id !== picked ? `${nameOf(n.label)}, ${kindOf(n).toLowerCase()}` : ""); });
+sky.addEventListener("pointerleave", ev => { hover = null; tip(ev, ""); });
+sky.addEventListener("click", ev => { const id = hit(ev); picked = id === picked ? null : id; tip(ev, ""); renderPicked(); });
 
-function renderCard(){
-  const card=$("card"),n=byId.get(picked);card.hidden=!n;if(!n){picked=null;return}
-  const peers=S.edges.filter(e=>e.a===n.id||e.b===n.id).slice(0,6),row=(k,v)=>v&&[el("dt",{},k),el("dd",{},v)];
-  card.replaceChildren(
-    el("button",{className:"close",ariaLabel:"Close",on:{click:()=>pick(null)}},"×"),
-    el("h2",{},n.label),el("div",{className:"dim"},[n.local?n.kind||"device":"internet host",n.vendor].filter(Boolean).join(", ")),
-    el("dl",{},row("Address",el("span",{className:"mono"},n.ips.slice(0,4).join(", ")+(n.ips.length>4?" and more":""))),
-      n.local&&row("MAC",n.mac&&el("span",{className:"mono"},n.mac)),row("Seen",`${clock(n.first)} to ${clock(n.last)}`),
-      row("Traffic",`${size(n.up)} sent, ${size(n.down)} received`),row("Offers",n.serves.join(", ")),
-      n.local&&row("JA4",n.ja4.length?el("span",{className:"mono"},n.ja4.slice(0,3).join(" ")):null),
-      row("Talks to",peers.length&&el("span",{},peers.map((e,i)=>{const o=byId.get(e.a===n.id?e.b:e.a);
-        return[i?", ":"",el("button",{className:"link",on:{click:()=>pick(o.id)}},o.label),` (${e.services.join(", ")})`]}).flat()))));
-}
-
-/* ---------- timeline ---------- */
-function renderTime(){
-  const canvas=$("bars"),c=canvas.getContext("2d"),d=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
-  canvas.width=w*d;canvas.height=h*d;c.scale(d,d);
-  const b=S.timeline.buckets,n=Math.max(b.length,1),max=Math.sqrt(Math.max(1,...b.map(x=>x[0]))),step=w/n,floor=h-13;
-  b.forEach(([v],i)=>{const t=v?Math.max(1.5,Math.sqrt(v)/max*(floor-3)):0;c.globalAlpha=cursor==null||i<=cursor?1:.3;c.fillStyle=css.local;c.fillRect(i*step,floor-t,Math.max(1,step-(step>4?2:0)),t)});
-  c.globalAlpha=1;c.fillStyle=css.line;c.fillRect(0,floor,w,1);
-  for(const a of S.alerts){if(a.severity==="low")continue;const x=Math.min(w-4,Math.max(4,(a.first-S.timeline.t0)/S.timeline.size*step));
-    c.beginPath();c.moveTo(x,floor+3);c.lineTo(x+5,floor+12);c.lineTo(x-5,floor+12);c.closePath();c.fillStyle=css[a.severity];c.fill()}
-  if(cursor!=null){c.fillStyle=css.ink;c.fillRect(Math.min(w-2,(cursor+1)*step-1),0,2,h)}
-  const r=$("cursor");r.max=lastBucket();r.value=cursor==null?lastBucket():cursor;r.setAttribute("aria-valuetext",clock(Math.min(at(),S.meta.now)));
-  $("when").textContent=cursor==null?(S.meta.finished?"Whole recording":"Live"):"Showing "+clock(at());
-  $("scale").textContent=S.meta.start==null?"":`Traffic, ${clock(S.meta.start)} to ${clock(S.meta.now)} (square-root scale). Triangles are alerts.`;
-  $("play").textContent=playing?"Pause":"Play";$("now").disabled=cursor==null;$("now").textContent=S.meta.finished?"Show all":"Latest";
-}
-$("cursor").addEventListener("input",ev=>{playing=false;setCursor(+ev.target.value);flags()});
-$("now").addEventListener("click",()=>{setCursor(null);flags()});
-$("play").addEventListener("click",()=>{playing=!playing;if(playing&&(cursor==null||cursor>=lastBucket()))cursor=0;renderTime();renderPanel();flags()});
-$("track").addEventListener("pointermove",ev=>{const box=$("track").getBoundingClientRect(),i=Math.floor((ev.clientX-box.left)/box.width*S.timeline.buckets.length),b=S.timeline.buckets[i];if(b)tip(ev,`${clock(S.timeline.t0+i*S.timeline.size)}: ${size(b[0])}, ${plural(b[1],"packet")}`)});
-$("track").addEventListener("pointerleave",ev=>tip(ev,""));
-setInterval(()=>{if(!playing||!S)return;if(cursor>=lastBucket()){setCursor(null);flags();return}
-  setCursor(Math.min(lastBucket(),cursor+Math.max(1,Math.round(lastBucket()/240))));flags()},80);
-
-/* ---------- side panel ---------- */
-function alertBody(a){
-  return el("div",{className:"why"},el("p",{},a.why),el("p",{className:"dim"},"Innocent explanation: "+a.benign),
-    el("dl",{},el("dt",{},"Technique"),el("dd",{},a.technique),el("dt",{},"Confidence"),el("dd",{},a.confidence)),
-    a.evidence&&!standalone?el("p",{css:{margin:"10px 0 0"}},el("a",{className:"button",href:`/api/evidence/${a.id}.pcap`},`Download ${plural(a.evidence,"evidence packet")}`)):null);
-}
-function story(){
-  const now=at(),bad=S.incidents.filter(i=>i.severity!=="low"),urgent=bad.filter(i=>SEV.indexOf(i.severity)>1);
-  const top=urgent.length?plural(urgent.length,"incident needs","incidents need")+" your attention":bad.length?"Nothing urgent. "+plural(bad.length,"thing")+" to check":
-    S.meta.packets?"Nothing suspicious so far":"Listening";
-  const out=[el("p",{className:"verdict"},top)];
-  for(const w of S.meta.warnings)out.push(el("p",{className:"note"},w));
-  if(S.meta.dropped)out.push(el("p",{className:"note"},plural(S.meta.dropped,"packet")+" arrived too fast to analyse. Use --filter to narrow the capture."));
-  if(S.meta.mode==="live")out.push(el("p",{className:"dim"},"On a switched network you see this machine's traffic plus broadcasts. To see everyone's, run Airwire on the router or a mirror port."));
-  const alerts=new Map(S.alerts.map(a=>[a.id,a]));
-  if(openIncident===undefined&&S.incidents.length&&S.meta.finished&&!S.meta.warnings.length)openIncident=null;
-  for(const i of S.incidents){
-    const open=i.id===openIncident;
-    out.push(el("article",{className:"incident"},
-      el("button",{ariaExpanded:String(open),on:{click:()=>{openIncident=open?null:i.id;openAlert=null;picked=null;renderCard();flags();renderPanel(true)}}},
-        sev(i.severity),el("h2",{},i.headline),open?null:el("div",{className:"stages"},`${clock(i.first)}, ${plural(i.alerts.length,"finding")}`)),
-      open&&el("div",{className:"body"},
-        el("div",{className:"stages"},i.stages.join(", then ")),
-        el("ol",{className:"story"},i.alerts.map(id=>{const a=alerts.get(id),shown=openAlert===id;
-          return el("li",{className:a.first>now?"later":"",css:{"--c":color(a.severity)}},
-            el("button",{className:"step",ariaExpanded:String(shown),on:{click:()=>{openAlert=shown?null:id;renderPanel(true)}}},el("time",{},clock(a.first)),a.story),shown&&alertBody(a))})),
-        el("h3",{},"What to do"),el("ul",{className:"do"},i.steps.map(s=>el("li",{},s))))));
+/* ---------- replay ---------- */
+function drawBars() {
+  const canvas = $("bars"), c = canvas.getContext("2d"), d = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return;
+  canvas.width = w * d; canvas.height = h * d; c.scale(d, d);
+  // Square-root heights keep small traffic visible beside one large transfer.
+  const b = S.timeline.buckets, max = Math.sqrt(Math.max(1, ...b.map(x => x[0]))), step = w / Math.max(1, b.length), floor = h - 13;
+  b.forEach(([v], i) => { const t = v ? Math.max(2, Math.sqrt(v) / max * (floor - 2)) : 0; c.globalAlpha = cursor == null || i <= cursor ? 1 : .28; c.fillStyle = css.local; c.fillRect(i * step, floor - t, Math.max(1, step - (step > 4 ? 2 : 0)), t); });
+  c.globalAlpha = 1; c.fillStyle = css.line; c.fillRect(0, floor, w, 1);
+  for (const a of S.alerts) {
+    if (a.severity === "low" || (focus && !focus.alerts.includes(a.id))) continue;
+    const x = Math.min(w - 6, Math.max(6, (a.first - S.timeline.t0) / S.timeline.size * step));
+    c.beginPath(); c.moveTo(x, floor + 2); c.lineTo(x + 6, floor + 12); c.lineTo(x - 6, floor + 12); c.closePath(); c.fillStyle = css[a.severity]; c.fill();
   }
-  return out;
+  if (cursor != null) { c.fillStyle = css.ink; c.fillRect(Math.min(w - 3, (cursor + 1) * step - 1.5), 0, 3, h); }
+  const r = $("cursor"); r.max = lastBucket(); r.value = cursor == null ? lastBucket() : cursor; r.setAttribute("aria-valuetext", clock(Math.min(at(), S.meta.now)));
+  $("when").textContent = S.meta.start == null ? "" : cursor == null ? (S.meta.finished ? `${clock(S.meta.start)} to ${clock(S.meta.now)}` : "Live") : clock(at());
 }
-function table(heads,rows){return el("div",{className:"scroll"},el("table",{},el("thead",{},el("tr",{},heads.map(h=>el("th",{className:h.n?"n":""},h.t)))),el("tbody",{},rows)))}
-function nodesTable(local){
-  const match=S.nodes.filter(n=>n.local===local&&(!query||[n.label,n.vendor,n.kind,n.mac,...n.ips].join(" ").toLowerCase().includes(query)));
-  const total=local?S.meta.devices:S.meta.remotes,shown=S.nodes.filter(n=>n.local===local).length;
-  return[el("input",{type:"search",id:"q",placeholder:local?"Find a device":"Find a site",ariaLabel:"Filter",value:query,on:{input:ev=>{query=ev.target.value.toLowerCase();renderPanel(true);const q=$("q");q.focus();q.setSelectionRange(q.value.length,q.value.length)}}}),
-    table([{t:local?"Device":"Site"},{t:"Address"},{t:"Sent",n:1},{t:"Received",n:1}],match.sort((a,b)=>b.up+b.down-a.up-a.down).map(n=>el("tr",{},
-      el("td",{},el("button",{className:"link",on:{click:()=>{picked=null;pick(n.id)}}},n.label),el("div",{className:"dim"},[local?n.kind:null,n.vendor].filter(Boolean).join(", "))),
-      el("td",{className:"mono"},n.ips[0]||n.mac),el("td",{className:"n"},size(n.up)),el("td",{className:"n"},size(n.down))))),
-    total>shown?el("p",{className:"dim"},`Showing the busiest ${shown} of ${total.toLocaleString()}.`):null];
-}
-function wifi(){
-  if(!S.aps.length)return[el("p",{className:"verdict"},"No Wi-Fi networks seen"),el("p",{className:"dim"},"Airwire lists nearby networks during live capture on Windows and Linux. Attacks on Wi-Fi itself show up only with --monitor, or in a capture made in monitor mode.")];
-  const twins=new Set(S.alerts.filter(a=>a.type==="evil_twin"||a.type==="wifi_karma").map(a=>a.actor));
-  return[!S.meta.wifi_frames&&el("p",{className:"dim"},"From your system's network list. Use --monitor to also catch disconnect attacks and Wi-Fi traps."),
-    table([{t:"Network"},{t:"Security"},{t:"Ch",n:1},{t:"Signal",n:1}],S.aps.map(a=>el("tr",{},
-      el("td",{},el("b",{},a.ssid||"(hidden)"),el("div",{className:"mono dim"},a.bssid),a.vendor&&el("div",{className:"dim"},a.vendor)),
-      el("td",{},a.security||"Unknown",twins.has("ap:"+a.bssid)?el("div",{},sev("high")," look-alike"):["Open","WEP"].includes(a.security)?el("div",{className:"dim"},"not private"):null),
-      el("td",{className:"n"},a.channel??""),el("td",{className:"n"},a.signal==null?"":a.signal+" dBm"))))];
-}
-function renderPanel(force){
-  // Rebuild only when something visible changed, so reading and focus survive updates.
-  const key=JSON.stringify([tab,openIncident,openAlert,query,tab==="story"?[S.incidents,S.alerts.map(a=>[a.why,a.first<=at()]),S.meta.warnings,S.meta.dropped>0,S.meta.packets>0]:tab==="wifi"?S.aps:S.nodes.map(n=>[n.id,n.label,Math.round(Math.log(1+n.up+n.down)*4)])]);
-  if(key===lastPanel)return;
-  if(!force&&document.activeElement===$("q")&&lastPanel)return;
-  lastPanel=key;const p=$("panel"),y=p.scrollTop,focus=p.contains(document.activeElement)?[...p.querySelectorAll("button,a,input")].indexOf(document.activeElement):-1;
-  p.replaceChildren(...(tab==="story"?story():tab==="wifi"?wifi():nodesTable(tab==="devices")).filter(Boolean));
-  p.scrollTop=y;if(focus>=0)p.querySelectorAll("button,a,input")[focus]?.focus({preventScroll:true});
-}
-const tabs=["story","devices","sites","wifi"];
-function setTab(t){tab=t;query="";for(const x of tabs){const b=$("t-"+x);b.setAttribute("aria-selected",x===t);b.tabIndex=x===t?0:-1}if(S){lastPanel="";renderPanel(true);$("panel").scrollTop=0}}
-for(const t of tabs){$("t-"+t).addEventListener("click",()=>setTab(t));$("t-"+t).addEventListener("keydown",ev=>{const d={ArrowRight:1,ArrowLeft:-1}[ev.key];if(d){const n=tabs[(tabs.indexOf(t)+d+4)%4];setTab(n);$("t-"+n).focus()}})}
+$("cursor").addEventListener("input", ev => { playing = false; cursor = +ev.target.value; refreshMap(); });
+$("now").addEventListener("click", () => { playing = false; cursor = null; focus = null; only = false; refreshMap(); });
+$("play").addEventListener("click", () => { playing = !playing; if (playing && (cursor == null || cursor >= lastBucket())) cursor = 0; refreshMap(); });
+$("track").addEventListener("pointermove", ev => { const box = $("track").getBoundingClientRect(), i = Math.floor((ev.clientX - box.left) / box.width * S.timeline.buckets.length), b = S.timeline.buckets[i]; if (b) tip(ev, `${clock(S.timeline.t0 + i * S.timeline.size)}: ${size(b[0])}`); });
+$("track").addEventListener("pointerleave", ev => tip(ev, ""));
+setInterval(() => {
+  if (!playing || !S || $("map").hidden) return;
+  const end = focus ? Math.min(lastBucket(), Math.ceil((Math.max(...focus.alerts.map(k => alerts.get(k).first)) - S.timeline.t0) / S.timeline.size) + 4) : lastBucket();
+  if (cursor >= end) { playing = false; refreshMap(); return; }
+  // About 25 seconds from start to finish, so the captions can be read.
+  cursor = Math.min(end, cursor + Math.max(1, Math.round(lastBucket() / 250))); refreshMap();
+}, 100);
 
-function show(state){
-  const first=!S,ids=S?S.nodes.map(n=>n.id).sort().join():"";S=state;byId=new Map(S.nodes.map(n=>[n.id,n]));
-  const m=S.meta;$("empty").hidden=S.nodes.length>0;$("legend").hidden=!S.nodes.length;
-  $("mode").textContent=m.simulated?"Simulated":m.mode==="file"?"Recording":m.finished?"Stopped":"Live";$("mode").classList.toggle("sim",m.simulated);
-  $("source").textContent=m.source;
-  $("stats").replaceChildren(...[[m.devices,"device"],[m.remotes,"internet host"],[S.aps.length,"Wi-Fi network"],[m.packets,"packet"]].map(([n,w])=>el("span",{},el("b",{},n.toLocaleString())," "+w+(n===1?"":"s"))),el("span",{},el("b",{},size(m.bytes))));
-  if(first||ids!==S.nodes.map(n=>n.id).sort().join())layout();
-  if(first&&(still||standalone||m.finished))settle();
-  if(first&&S.incidents.length&&m.finished)openIncident=S.incidents[0].id;
-  flags();renderTime();renderPanel();if(picked)renderCard();
+/* ---------- data ---------- */
+function show(next) {
+  const ids = S ? S.nodes.map(n => n.id).sort().join() : ""; S = next;
+  byId = new Map(S.nodes.map(n => [n.id, n])); alerts = new Map(S.alerts.map(a => [a.id, a]));
+  if (focus) focus = S.incidents.find(i => i.alerts.includes(focus.alerts[0])) || null;
+  judge();
+  const m = S.meta, first = ids === "" && !$("mode").dataset.on; $("mode").dataset.on = "1";
+  $("mode").className = "pill" + (m.simulated ? " sim" : m.mode !== "file" && !m.finished ? " live" : "");
+  $("mode").textContent = m.simulated ? "Demo" : m.mode === "file" ? "Recording" : m.finished ? "Stopped" : "Live";
+  $("source").textContent = m.simulated ? "A made-up home network, so you can see how Airwire works" : m.source;
+  if (first) navigate(); else render();
+  announce();
+  if (!$("map").hidden) { if (ids !== S.nodes.map(n => n.id).sort().join()) layout(); refreshMap(); }
 }
-async function poll(){
-  try{
-    const r=await fetch("/api/state?since="+encodeURIComponent(S?S.stamp:""));const next=await r.json();
-    if(!next.same)show(next);$("source").classList.remove("gone");
-  }catch{if(S)$("mode").textContent="Disconnected"}
-  setTimeout(poll,S&&S.meta.finished?4000:1000);
+async function poll() {
+  try {
+    const next = await (await fetch("/api/state?since=" + encodeURIComponent(S ? S.stamp : ""))).json();
+    // After an update, an open tab would otherwise keep running the old page.
+    if (S && S.ui && next.ui && next.ui !== S.ui) { location.reload(); return; }
+    if (!next.same) show(next);
+    await loadActivity();
+  } catch { $("mode").className = "pill"; $("mode").textContent = "Disconnected"; if (S) S.stamp = ""; }
+  setTimeout(poll, S && S.meta.finished ? 4000 : 1000);
 }
-readCss();matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{readCss();if(S)renderTime()});
-setTab("story");resize();new ResizeObserver(resize).observe($("map"));
-if(standalone){$("save").hidden=true;show(JSON.parse($("report").textContent))}else poll();
-requestAnimationFrame(draw);
+for (const a of document.querySelectorAll("nav a")) a.prepend(icon(a.dataset.icon));
+readCss(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readCss(); if (S) drawBars(); });
+new ResizeObserver(resize).observe($("stage"));
+if (standalone) { $("save").hidden = true; show(JSON.parse($("report").textContent)); } else poll();
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>

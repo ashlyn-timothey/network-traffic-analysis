@@ -1,3 +1,7 @@
 [server]
 address = "127.0.0.1"
 maxUploadSize = 50
+
+[browser]
+# Streamlit reports usage to its makers unless told not to.
+gatherUsageStats = false
