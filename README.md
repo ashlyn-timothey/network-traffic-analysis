@@ -48,6 +48,10 @@ macOS. Only watch networks you own or have permission to monitor.
 - **It lists every device.** Press Find all devices to get each one's name, IP and
   hardware address, maker, model and open services, and save the list as a spreadsheet.
   It never tries to sign in anywhere. Apart from DNS mode, nothing else sends traffic.
+- **It checks each device for weak spots.** The same scan reads the plain greeting each
+  open service sends and points out things worth checking in plain language: Telnet or
+  FTP without encryption, a database or remote desktop left open, a web page with no
+  HTTPS. It only reports what it sees; it never tries to break in.
 - **It notices strangers.** Airwire remembers the devices on your network and points out
   a new one, with a browser notification if you like. Give devices your own names.
 - **It shows where devices go.** See the websites each device contacted, when, and how
@@ -76,6 +80,7 @@ macOS. Only watch networks you own or have permission to monitor.
 | Stage | Detections |
 |---|---|
 | Reconnaissance | Port scans (including slow, UDP, FIN, NULL and Xmas), network sweeps, device discovery |
+| Your own check | Open services and weak spots on your devices (Find all devices) |
 | Access | Password guessing and likely successful logins, lateral movement, SYN floods |
 | Interception | ARP spoofing, second DHCP server, LLMNR/NetBIOS poisoning |
 | Wi-Fi | Disconnect attacks, look-alike networks, Wi-Fi traps (KARMA), fake network floods |

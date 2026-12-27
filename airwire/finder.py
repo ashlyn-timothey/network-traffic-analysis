@@ -23,10 +23,55 @@ from . import nearby
 from .apps import parse_dns
 from .names import clean, device_name, service_name
 
-PORTS = (21, 22, 23, 53, 80, 139, 443, 445, 515, 548, 554, 631, 1883, 3389, 5000, 5900,
-         7000, 8008, 8009, 8080, 8123, 8443, 9100, 32400, 62078)
+PORTS = (21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 443, 445, 515, 548, 554, 587,
+         631, 993, 995, 1883, 2375, 3000, 3306, 3389, 5000, 5432, 5900, 5984, 6379,
+         7000, 8008, 8009, 8080, 8081, 8123, 8443, 8883, 9000, 9100, 9200, 11211,
+         27017, 32400, 49152, 62078)
 _LABELS = {5000: "Web page or AirPlay", 7000: "AirPlay", 8008: "Cast", 8009: "Cast",
-           8123: "Home Assistant", 62078: "iPhone or iPad sync"}
+           8123: "Home Assistant", 62078: "iPhone or iPad sync", 2375: "Docker",
+           49152: "UPnP", 32400: "Plex", 9100: "Printer control", 5984: "CouchDB"}
+# Web ports where a bare HTTP HEAD is safe. TLS ports are read passively, never probed.
+_HTTP_PROBE = {80, 631, 3000, 5000, 7000, 8008, 8080, 8081, 8123, 9000, 32400, 49152}
+# Open ports worth a plain-language note. These are observations, never proof of a hole.
+_EXPOSED = {
+    23: ("high", "Telnet is open",
+         "Telnet controls this device with no encryption, so anyone on the network can "
+         "read the password. Turn it off and use SSH instead."),
+    21: ("medium", "FTP is open",
+         "FTP sends files and passwords without encryption. Use SFTP, or turn it off if "
+         "nothing needs it."),
+    3389: ("medium", "Remote Desktop is open",
+           "Windows Remote Desktop (RDP) can be reached. Give it a strong password and "
+           "never forward it to the internet."),
+    5900: ("medium", "Screen sharing is open",
+           "VNC lets someone see and control the screen. Check it has a password and is "
+           "meant to be on."),
+    445: ("medium", "Windows file sharing is open",
+          "Make sure shared folders need a password and aren't reachable from outside "
+          "your network."),
+    139: ("low", "Old Windows networking is open",
+          "NetBIOS is dated and leaks device names. Turn it off if nothing old needs it."),
+    6379: ("high", "A database (Redis) is open",
+           "Redis often starts with no password. Check it can't be read without one."),
+    3306: ("medium", "A database (MySQL) is open",
+           "Make sure it needs a password and isn't reachable from the internet."),
+    5432: ("medium", "A database (PostgreSQL) is open",
+           "Make sure it needs a password and isn't reachable from the internet."),
+    27017: ("high", "A database (MongoDB) is open",
+            "MongoDB has shipped with no password by default. Check it isn't open to all."),
+    11211: ("medium", "A cache (memcached) is open",
+            "memcached has no password and has been abused to amplify attacks. Keep it on "
+            "localhost."),
+    2375: ("high", "Docker control is open",
+           "An open Docker port usually means full control of the machine with no "
+           "password. Close it."),
+    9200: ("medium", "A search database (Elasticsearch) is open",
+           "These have leaked data when left open. Check it needs a password."),
+    1883: ("low", "Smart-home messaging (MQTT) is open",
+           "Check that your smart-home hub needs a password here."),
+    9100: ("low", "Printer control is open",
+           "Raw printing is normal for a printer, but odd on anything else."),
+}
 _ASK = (
     "_services._dns-sd._udp", "_airplay._tcp", "_raop._tcp", "_googlecast._tcp",
     "_ipp._tcp", "_ipps._tcp", "_printer._tcp", "_pdl-datastream._tcp", "_hap._tcp",
@@ -54,6 +99,8 @@ class Found:
     maker: str | None = None
     model: str | None = None
     ports: dict = field(default_factory=dict)
+    banners: dict = field(default_factory=dict)
+    notes: list = field(default_factory=list)
     features: set = field(default_factory=set)
     ms: int | None = None
 
@@ -225,12 +272,56 @@ def _ask_directly(ip: str) -> tuple[str | None, bytes | None]:
     return name, reply
 
 
-def _open(ip: str, port: int) -> bool:
+def read_banner(port: int, raw: bytes) -> str:
+    """One short, printable line naming a service. Device-controlled, so untrusted."""
+    if not raw:
+        return ""
+    text = raw.decode("latin-1", "replace")
+    if port in _HTTP_PROBE or text.startswith("HTTP/"):
+        match = re.search(r"(?im)^server:[ \t]*(.+)$", text)
+        line = match[1] if match else ""
+    else:
+        line = text.splitlines()[0] if text.strip() else ""
+    return "".join(c for c in line if c.isprintable()).strip()[:60]
+
+
+def _scan_port(ip: str, port: int) -> str | None:
+    """A banner (maybe empty) if the TCP port is open, else None.
+
+    It only reads what a service offers on its own, plus a bare HTTP HEAD on web ports.
+    Nothing is sent that could change anything on the device.
+    """
     try:
-        with socket.create_connection((ip, port), timeout=0.8):
-            return True
+        with socket.create_connection((ip, port), timeout=0.8) as sock:
+            sock.settimeout(0.7)
+            try:
+                if port in _HTTP_PROBE:
+                    sock.sendall(b"HEAD / HTTP/1.0\r\nHost: " + ip.encode()
+                                 + b"\r\nUser-Agent: Airwire\r\nConnection: close\r\n\r\n")
+                raw = sock.recv(512)
+            except OSError:
+                raw = b""
+            return read_banner(port, raw)
     except OSError:
-        return False
+        return None
+
+
+def security_notes(found: "Found") -> list[tuple[str, str, str]]:
+    """Plain-language things worth checking, read off the open ports."""
+    notes = [note for port, note in _EXPOSED.items() if port in found.ports]
+    web = found.ports.keys() & {80, 8080, 8081, 8008}
+    if web and not found.ports.keys() & {443, 8443}:
+        notes.append((
+            "low", "Web page without encryption",
+            "This device has a web page on " + ", ".join(f"port {p}" for p in sorted(web))
+            + " with no secure (HTTPS) version. Don't type a password into it."))
+    if len(found.ports) >= 10:
+        notes.append((
+            "low", f"Many open ports ({len(found.ports)})",
+            "A device offering this many services is worth a closer look, especially if "
+            "you don't recognise it."))
+    order = {"high": 0, "medium": 1, "low": 2}
+    return sorted(notes, key=lambda note: order[note[0]])
 
 
 def _router_name(ip: str) -> str | None:
@@ -278,7 +369,7 @@ def find(address: str, ports=PORTS, wait=5.0) -> list[Found]:
             jobs[pool.submit(_ask_directly, ip)] = ("ask", device, None)
             jobs[pool.submit(_router_name, ip)] = ("router", device, None)
             for port in ports:
-                jobs[pool.submit(_open, ip, port)] = ("port", device, port)
+                jobs[pool.submit(_scan_port, ip, port)] = ("port", device, port)
         for ip, location in places:
             if ip in found:
                 jobs[pool.submit(_describe, location, found[ip])] = ("", None, None)
@@ -291,8 +382,10 @@ def find(address: str, ports=PORTS, wait=5.0) -> list[Found]:
                 device.ms = result
             elif what == "router":
                 device.names["router"] = result
-            elif what == "port" and result:
+            elif what == "port":
                 device.ports[port] = _LABELS.get(port) or service_name(port, "TCP")
+                if result:
+                    device.banners[port] = result
             elif what == "ask":
                 if result[0]:
                     device.names["netbios"] = result[0]
@@ -306,4 +399,5 @@ def find(address: str, ports=PORTS, wait=5.0) -> list[Found]:
             device.hints.add("iphone or ipad")
         if device.model:
             device.hints.add(device.model.lower())
+        device.notes = security_notes(device)
     return sorted(found.values(), key=lambda d: ipaddress.ip_address(d.ip))

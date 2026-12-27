@@ -161,3 +161,60 @@ def test_a_product_name_gives_way_to_a_real_one():
                             {"mdns": "Mac", "router": "studio"})], 1.0)
     node = engine.snapshot()["nodes"][0]
     assert (node["label"], node["aka"], node["kind"]) == ("studio", ["Mac"], "computer")
+
+
+def test_read_banner_is_short_and_printable():
+    assert finder.read_banner(80, b"HTTP/1.1 200 OK\r\nServer: nginx/1.25\r\n\r\n") == "nginx/1.25"
+    assert finder.read_banner(22, b"SSH-2.0-OpenSSH_9.6\r\nextra") == "SSH-2.0-OpenSSH_9.6"
+    assert finder.read_banner(23, b"login: ") == "login:"
+    assert finder.read_banner(443, b"") == ""
+    assert len(finder.read_banner(22, b"A" * 200)) == 60
+
+
+def test_security_notes_flag_risky_ports_in_order():
+    found = finder.Found("192.168.1.5")
+    found.ports = {22: "SSH", 23: "Telnet", 80: "HTTP", 8080: "HTTP", 6379: "Redis"}
+    notes = finder.security_notes(found)
+    severities = [n[0] for n in notes]
+    assert severities == sorted(severities, key=["high", "medium", "low"].index)
+    titles = [n[1] for n in notes]
+    assert "Telnet is open" in titles and "A database (Redis) is open" in titles
+    assert "Web page without encryption" in titles
+    found.ports[443] = "HTTPS"
+    assert "Web page without encryption" not in [n[1] for n in finder.security_notes(found)]
+
+
+def test_many_open_ports_is_noted():
+    found = finder.Found("192.168.1.5")
+    found.ports = {p: "x" for p in range(6000, 6012)}
+    assert any(n[1].startswith("Many open ports") for n in finder.security_notes(found))
+
+
+def test_scan_port_reads_a_greeting_and_sees_a_closed_port():
+    import socket
+    import threading
+
+    server = socket.create_server(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+
+    def serve():
+        link, _ = server.accept()
+        with link:
+            link.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+
+    threading.Thread(target=serve, daemon=True).start()
+    assert finder._scan_port("127.0.0.1", port) == "SSH-2.0-OpenSSH_9.6"
+    server.close()
+    assert finder._scan_port("127.0.0.1", port) is None
+
+
+def test_scan_results_carry_notes_and_banners_into_about():
+    engine = Engine()
+    found = Found("192.168.1.9", "b6:00:00:00:00:09")
+    found.ports = {23: "Telnet", 80: "HTTP"}
+    found.banners = {80: "nginx", 23: ""}
+    found.notes = finder.security_notes(found)
+    engine.add_found([found], 1000.0)
+    node = next(n for n in engine.snapshot()["nodes"] if "192.168.1.9" in n["ips"])
+    assert node["about"]["banners"] == {"80": "nginx"}
+    assert any(note[1] == "Telnet is open" for note in node["about"]["notes"])

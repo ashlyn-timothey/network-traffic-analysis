@@ -484,6 +484,9 @@ class Engine:
             node.about = {
                 "maker": device.maker, "model": device.model, "ms": device.ms,
                 "ports": [[port, device.ports[port]] for port in sorted(device.ports)],
+                "banners": {str(port): device.banners[port]
+                            for port in sorted(device.banners) if device.banners[port]},
+                "notes": [list(note) for note in device.notes],
                 "features": sorted(device.features), "checked": ts}
 
     def _prefix(self, prefix: bytes) -> None:

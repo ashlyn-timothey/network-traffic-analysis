@@ -53,8 +53,8 @@ def devices_csv(nodes) -> str:
     out = io.StringIO()
     table = csv.writer(out)
     table.writerow(["Name", "Type", "IP address", "Other addresses", "Hardware address",
-                    "Maker", "Model", "Services", "Features", "Bytes sent",
-                    "Bytes received", "First seen", "Last seen"])
+                    "Maker", "Model", "Services", "Features", "Worth checking",
+                    "Bytes sent", "Bytes received", "First seen", "Last seen"])
     for n in nodes:
         about = n["about"]
         table.writerow([safe(value) for value in (
@@ -62,8 +62,9 @@ def devices_csv(nodes) -> str:
             " ".join(n["ips"][1:]), n["mac"], maker_of(n),
             about.get("model"), ", ".join(f"{name} ({port})" for port, name in
                                           about.get("ports", [])),
-            ", ".join(about.get("features", [])), n["up"], n["down"],
-            clock(n["first"]), clock(n["last"]))])
+            ", ".join(about.get("features", [])),
+            "; ".join(title for _, title, _ in about.get("notes", [])),
+            n["up"], n["down"], clock(n["first"]), clock(n["last"]))])
     return out.getvalue()
 
 
