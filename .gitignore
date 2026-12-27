@@ -22,3 +22,8 @@ venv/
 *.pcap
 *.pcapng
 *.pdf
+
+build/
+dist/
+*.egg-info/
+airwire-report.html
