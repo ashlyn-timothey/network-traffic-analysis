@@ -111,8 +111,7 @@ network, for example `sudo ufw allow from 192.168.0.0/16 to any port 53`.
   contents of DNS lookups and Wi-Fi management frames.
 - **Airwire has no dependencies.** The `airwire` package is all Python's standard
   library, including the packet capture, and the interface is one HTML file with no
-  external requests. (The optional Streamlit workspace in this repo is separate — see
-  [What's in this repo](#whats-in-this-repo).)
+  external requests.
 
 ![The overview: three problems, the worst one first, with the path the attack took](docs/images/overview.png)
 
@@ -168,7 +167,6 @@ repository gets the code and a made-up demo network, and their data stays with t
 | Traffic and evidence | Memory only, unless you download an evidence file |
 | Known devices and the names you give them | `~/.airwire/devices.json` in your home folder |
 | Reports and device lists | Only where you save them |
-| Investigations from the separate Streamlit workspace | `data/` in your copy, ignored by git |
 
 - Saved reports leave out websites and links, but they do contain device names and
   addresses. Read one before you share it.
@@ -205,31 +203,18 @@ enterprise-scale monitoring use [Zeek](https://zeek.org) or
 
 ## What's in this repo
 
-This repository holds two separate projects. **Airwire is the main one and the subject of
-this README.** The other is older and optional.
-
-- **Airwire** (`airwire/`) — the dependency-free live threat detector. It needs nothing but
-  Python 3.10+; every "no dependencies / standard library only" claim above is about this
-  package. Installing or running Airwire pulls in no third-party code.
-- **Investigation workspace** (`app.py` + `network_traffic_analysis/`) — a separate,
-  optional [Streamlit dashboard](docs/investigation-workspace.md) for saving captures as
-  investigations with analyst notes and PDF reports. It is **the only part of the repo with
-  third-party dependencies**, listed in its own [`requirements.txt`](requirements.txt)
-  (Streamlit, ReportLab). It has its own, simpler detection rules and does not share code
-  with Airwire. You never need it to use Airwire.
-
-### Project layout
+Airwire is the whole of this project: one dependency-free Python package. Every "no
+dependencies / standard library only" claim above is about it — installing or running
+Airwire pulls in no third-party code.
 
 | Path | What it is |
 |---|---|
-| `airwire/` | Airwire: the dependency-free detector and its local interface (`ui.html`) |
-| `app.py`, `network_traffic_analysis/`, `.streamlit/` | The optional Streamlit investigation workspace |
-| `requirements.txt` | Dependencies for the Streamlit workspace **only** — Airwire needs none |
-| `requirements-dev.txt` | Test dependencies (pytest, plus the workspace's packages for its tests) |
-| `tests/` | Tests for both projects (`test_airwire_*` cover Airwire) |
-| `tools/` | Offline helpers: detection evaluation, PCAP fixtures and summaries |
+| `airwire/` | The detector and its local interface (`ui.html`) — all standard library |
+| `tests/` | The test suite (`tests/test_airwire_*`) |
+| `tools/` | Offline helpers: PCAP fixtures, the fuzz harness and the detection-evaluation harness |
+| `requirements-dev.txt` | Test tooling (pytest) — the package itself needs nothing |
 | `cases/` | [Case-study exercises](cases/) |
-| `docs/` | Longer docs, including the [investigation workspace](docs/investigation-workspace.md) and [detection evaluation](docs/detection-evaluation.md) |
+| `docs/` | Longer docs, including the [detection evaluation](docs/detection-evaluation.md) |
 
 ## Development
 
@@ -238,9 +223,8 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-`requirements-dev.txt` installs pytest plus the Streamlit workspace's packages, so the full
-test suite can run. Airwire's own tests (`tests/test_airwire_*`) and the `airwire` package
-import nothing beyond the standard library.
+`requirements-dev.txt` installs only the test tool (pytest). The `airwire` package and its
+tests import nothing beyond the Python standard library.
 
 | Module | Job |
 |---|---|
