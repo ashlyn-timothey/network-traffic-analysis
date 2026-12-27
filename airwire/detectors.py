@@ -21,6 +21,7 @@ VIRTUAL_MACS = ("00:00:5e:00:01:", "00:00:5e:00:02:", "00:00:0c:07:ac:",
                 "00:00:0c:9f:f")
 MAX_EVIDENCE = 40
 MB = 1_000_000
+_FAILING = frozenset(("syn", "refused"))
 
 
 class Window:
@@ -72,10 +73,16 @@ class Window:
         return [item[2] for item in self.items if item[2] is not None]
 
     def unanswered(self) -> int:
-        """Percentage of tracked connection attempts nobody accepted."""
-        flows = [item[3] for item in self.items]
-        failed = sum(flow.state in ("syn", "refused") for flow in flows)
-        return round(100 * failed / max(1, len(flows)))
+        """Percentage of tracked connection attempts nobody accepted.
+
+        The flows' states are live and keep changing, so this is recomputed
+        rather than cached, but in a single pass over the window's items.
+        """
+        items = self.items
+        if not items:
+            return 0
+        failed = sum(item[3].state in _FAILING for item in items)
+        return round(100 * failed / len(items))
 
 
 class Windows(dict):
