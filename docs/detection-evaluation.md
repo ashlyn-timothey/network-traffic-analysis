@@ -11,14 +11,8 @@ estimate of real-world accuracy. They are published anyway, honestly labelled,
 because "unmeasured" was worse than "measured on a corpus with known limits",
 and because the harness is a drop-in for real labelled captures when they exist.
 
-There are two evaluators in this repository:
-
-* [`tools/evaluate_airwire.py`](../tools/evaluate_airwire.py) runs the real
-  `airwire` engine over a labelled corpus and scores all 25 detection
-  categories. This is the current evaluator and the subject of this page.
-* [`tools/evaluate_detections.py`](../tools/evaluate_detections.py) is an older
-  evaluator for the seven single-pattern rules in the `network_traffic_analysis`
-  package. It is kept for continuity and described [at the end](#legacy-single-pattern-evaluator).
+[`tools/evaluate_airwire.py`](../tools/evaluate_airwire.py) runs the real `airwire`
+engine over a labelled corpus and scores all 25 detection categories.
 
 ## Running it
 
@@ -222,30 +216,3 @@ python tools/evaluate_airwire.py
 python -m pytest -q tests/test_airwire_evaluation.py
 python -m pytest -q
 ```
-
----
-
-## Legacy single-pattern evaluator
-
-[`tools/evaluate_detections.py`](../tools/evaluate_detections.py) predates the
-`airwire` engine and evaluates the seven single-pattern rules in the
-`network_traffic_analysis` package against a deterministic 21-scenario corpus.
-It is retained for continuity and covered by
-[`tests/test_detection_evaluation.py`](../tests/test_detection_evaluation.py).
-
-```powershell
-python tools/evaluate_detections.py
-python tools/evaluate_detections.py --format json
-python tools/evaluate_detections.py --export-dir .\generated-captures
-```
-
-It reports per-rule TP/FP/FN/TN and corpus-scoped precision, recall and
-false-positive rate, with exact expected and observed finding types per
-scenario. The seven rules are `vertical_syn_scan`, `horizontal_syn_sweep`,
-`repeated_connection_attempts`, `possible_icmp_sweep`, `high_dns_query_volume`,
-`arp_ip_claimed_by_multiple_macs` and `unusual_tcp_flag_combination`. Its corpus
-includes exact-threshold and immediately-below cases and benign hard negatives;
-labels describe whether the observable pattern should cause a finding, not
-whether the activity is malicious. The same limitations apply: the cases are
-synthetic, few, and close to the rule predicates, and do not represent
-production traffic distributions or establish real-world efficacy.

@@ -4,9 +4,28 @@ All notable changes to Airwire are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Dates are ISO 8601.
 
-This file tracks **Airwire**, the dependency-free detector in `airwire/`. The repository
-also contains an older, optional [Streamlit investigation workspace](docs/investigation-workspace.md);
-its origin is noted under [Project history](#project-history) below.
+This file tracks **Airwire**, the dependency-free detector in `airwire/`. Its origin is
+noted under [Project history](#project-history) below.
+
+## [0.3.0] - 2026-12-28
+
+### Removed
+- **The separate Streamlit investigation workspace** (`app.py`, `network_traffic_analysis/`,
+  `.streamlit/`, `requirements.txt`, and its tests and docs). The repository is now the
+  Airwire tool only, so the "no third-party dependencies" guarantee holds for the whole
+  repository rather than one package. The workspace stays in git history.
+
+### Added
+- **Fuzz harness for the packet decoders** (`tools/fuzz_decoders.py`) that throws random and
+  mutated inputs at every decoder and parser; 100,000 iterations across seeds found no
+  crashes. Backed by robustness tests in `tests/test_airwire_fuzz.py`.
+- **Detection-accuracy evaluation** (`tools/evaluate_airwire.py`) scoring the real engine
+  over a labelled corpus, with an honest write-up of its limits in
+  [`docs/detection-evaluation.md`](docs/detection-evaluation.md).
+
+### Changed
+- Hardened the DNS resolver so a malformed query can never crash a listener thread.
+- Bumped `airwire.__version__` to `0.3.0`.
 
 ## [0.2.0] - 2026-12-27
 
@@ -49,8 +68,8 @@ its origin is noted under [Project history](#project-history) below.
 ## Project history
 
 Airwire was added to this repository on 2026-12-27. Before that, the repository was a
-Streamlit **SOC investigation workspace** (`app.py` + `network_traffic_analysis/`), which
-remains as a separate, optional component:
+Streamlit **SOC investigation workspace** (`app.py` + `network_traffic_analysis/`), removed
+in 0.3.0 to focus the repository solely on Airwire. It remains in git history:
 
 - 2026-11-26 — Offline detection-evaluation baseline; investigation search and pagination.
 - 2026-11-10 — SOC investigation and reporting platform integrated and improved.

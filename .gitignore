@@ -10,7 +10,6 @@ __pycache__/
 
 .venv/
 venv/
-.streamlit/secrets.toml
 **/secrets.toml
 *.db
 *.sqlite
@@ -18,7 +17,6 @@ venv/
 *.sqlite3-*
 *.sqlite-*
 *.db-*
-/data/backups/
 *.pcap
 *.pcapng
 *.pdf
