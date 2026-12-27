@@ -51,6 +51,7 @@ UNEXERCISED = {
     "new_device": "needs cross-session device memory; not reachable from one capture",
 }
 CATEGORIES = tuple(name for name in RULES if name not in UNEXERCISED)
+_SCORED = frozenset(CATEGORIES)
 
 BASE = 1_790_000_000.0
 
@@ -653,8 +654,9 @@ def evaluate(samples: list[tuple[str, str, frozenset, set]]) -> dict:
             "kind": kind,
             "expected": sorted(expected),
             "observed": sorted(observed),
-            "match": sorted(expected) == sorted(observed & set(CATEGORIES))
-            and expected.issubset(observed),
+            # The capture matches when the categories it was labelled with are
+            # exactly those detected (restricted to the ones we score).
+            "match": expected == observed & _SCORED,
         }
         for name, kind, expected, observed in samples
     ]
