@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airwire"
+description = "See every device on your network, wired and wireless, and get attacks explained as a story."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+dependencies = []
+keywords = ["network", "security", "wifi", "pcap", "intrusion-detection", "packet-analysis"]
+classifiers = [
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Topic :: Security",
+  "Topic :: System :: Networking :: Monitoring",
+]
+
+[project.scripts]
+airwire = "airwire.cli:main"
+
+[project.urls]
+Source = "https://github.com/ashlyn-timothey/network-traffic-analysis"
+
+[tool.setuptools]
+packages = ["airwire"]
+
+[tool.setuptools.package-data]
+airwire = ["ui.html"]
+
+[tool.setuptools.dynamic]
+version = { attr = "airwire.__version__" }

@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Airwire</title>
+<style>
+:root{color-scheme:light;--bg:#f3f5f6;--panel:#fff;--sunk:#e9edef;--line:#d5dbdf;--ink:#14191d;--dim:#5a666f;
+--local:#257de0;--remote:#5f6d77;--edge:#8fa0ab;--accent:#1b64be;--on-accent:#fff;
+--low:#5a666f;--medium:#fbb315;--high:#f18a59;--critical:#dc3c3d;--good:#0aac23}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1417;--panel:#171e22;--sunk:#0b0f12;--line:#2a343a;--ink:#e8edf0;--dim:#93a1aa;
+--local:#338ced;--remote:#93a1aa;--edge:#4c5b65;--accent:#6aabf1;--on-accent:#0b0f12;--low:#93a1aa}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);display:grid;
+grid-template:"top top" auto "map side" minmax(0,1fr) "time side" auto/minmax(0,1fr) 440px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
+.dim{color:var(--dim)}
+header{grid-area:top;display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:19px;letter-spacing:-.02em;margin:0;font-weight:650}
+#source{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{border:1px solid var(--line);border-radius:4px;padding:1px 7px;font-size:12.5px;white-space:nowrap}
+.tag.sim{background:var(--medium);color:#191200;border-color:transparent;font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:4px 20px;margin-left:auto;font-variant-numeric:tabular-nums}
+.stats b{font-weight:650}
+.button{border:1px solid var(--line);background:none;border-radius:6px;padding:5px 11px;text-decoration:none;color:inherit}
+.button:hover{background:var(--sunk)}
+#map{grid-area:map;position:relative;min-height:0;overflow:hidden}
+#map canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#legend{position:absolute;left:18px;top:12px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--dim);pointer-events:none}
+#legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim);padding:30px;pointer-events:none}
+#card{position:absolute;left:18px;bottom:14px;width:min(350px,calc(100% - 36px));max-height:70%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+#card h2{margin:0 26px 2px 0;font-size:16px;overflow-wrap:anywhere}
+#card dl,.why dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0 0}
+dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
+.close{position:absolute;right:8px;top:8px;border:0;background:none;font-size:18px;line-height:1;padding:5px 8px;border-radius:5px;color:var(--dim)}
+#time{grid-area:time;border-top:1px solid var(--line);background:var(--panel);padding:8px 18px 10px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center}
+#time .caption{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--dim)}
+#track{position:relative;height:54px}
+#track canvas{width:100%;height:100%;display:block}
+#track input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+#track:focus-within{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+#side{grid-area:side;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0}
+[role=tablist]{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--line)}
+[role=tab]{border:0;background:none;padding:7px 11px 9px;color:var(--dim);border-bottom:2px solid transparent}
+[role=tab][aria-selected=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+#panel{overflow:auto;padding:16px 18px 30px;flex:1;min-height:0}
+.verdict{font-size:20px;line-height:1.25;letter-spacing:-.015em;font-weight:600;margin:0 0 14px;text-wrap:balance}
+.incident{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;overflow:hidden}
+.incident>button{display:block;width:100%;text-align:left;background:none;border:0;padding:12px 14px}
+.incident>button:hover{background:var(--sunk)}
+.incident h2{font-size:15px;line-height:1.35;margin:5px 0 0;font-weight:600;overflow-wrap:anywhere}
+.sev{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;text-transform:capitalize}
+.sev svg{width:13px;height:13px;flex:none}
+.body{padding:0 14px 14px}
+.stages{color:var(--dim);font-size:12.5px}
+ol.story{list-style:none;margin:6px 0 0;padding:0}
+ol.story>li{position:relative;padding:0 0 4px 20px}
+ol.story>li:before{content:"";position:absolute;left:4px;top:15px;bottom:-15px;width:2px;background:var(--line)}
+ol.story>li:last-child:before{display:none}
+ol.story>li:after{content:"";position:absolute;left:0;top:11px;width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--panel)}
+ol.story li.later{opacity:.38}
+.step{border:0;background:none;text-align:left;width:100%;padding:5px 8px;border-radius:6px}
+.step:hover{background:var(--sunk)}
+.step time{display:block;font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.why{padding:6px 8px 10px;font-size:13.5px}
+.why p{margin:0 0 8px}
+h3{font-size:13.5px;margin:14px 0 4px;font-weight:600}
+ul.do{margin:0;padding-left:18px}ul.do li{margin:3px 0}
+.scroll{overflow-x:auto;margin:0 -18px;padding:0 18px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;color:var(--dim);font-weight:500;padding:5px 10px 5px 0;white-space:nowrap}
+td{padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.link{border:0;background:none;padding:0;text-align:left;font-weight:600;overflow-wrap:anywhere}
+.link:hover{text-decoration:underline}
+input[type=search]{font:inherit;color:inherit;width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-bottom:8px}
+.note{border-left:3px solid var(--medium);padding:2px 0 2px 11px;margin:0 0 14px;font-size:13.5px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:5px;padding:5px 9px;font-size:12.5px;max-width:280px;z-index:9}
+[hidden]{display:none!important}
+@media(max-width:900px){body{height:auto;min-height:100%;grid-template:"top" auto "map" 62vh "time" auto "side" auto/minmax(0,1fr)}
+#side{border-left:0;border-top:1px solid var(--line)}.stats{margin-left:0}#panel{overflow:visible}}
+</style>
+</head>
+<body>
+<header>
+<h1>Airwire</h1><span class="tag" id="mode"></span><span class="dim" id="source"></span>
+<div class="stats" id="stats"></div>
+<a class="button" id="save" href="/api/report.html">Save report</a>
+</header>
+<main id="map">
+<canvas id="sky" role="img" aria-label="Network map. The Devices tab lists the same information."></canvas>
+<div id="legend"><span><i style="background:var(--local)"></i>Your devices</span><span><i style="border:2px solid var(--remote)"></i>Internet</span><span><i style="border:2px solid var(--critical)"></i>Involved in an alert</span></div>
+<div id="empty">Waiting for the first packets</div>
+<section id="card" hidden aria-live="polite"></section>
+</main>
+<section id="time" aria-label="Timeline">
+<div class="caption"><span id="when"></span><span id="scale"></span></div>
+<button class="button" id="play">Play</button>
+<div id="track"><canvas id="bars"></canvas><input type="range" id="cursor" min="0" max="0" value="0" aria-label="Move through time"></div>
+<button class="button" id="now">Latest</button>
+</section>
+<aside id="side">
+<div role="tablist" aria-label="Details">
+<button role="tab" id="t-story" aria-controls="panel">Story</button><button role="tab" id="t-devices" aria-controls="panel">Devices</button><button role="tab" id="t-sites" aria-controls="panel">Internet</button><button role="tab" id="t-wifi" aria-controls="panel">Wi-Fi</button>
+</div>
+<div id="panel" role="tabpanel" tabindex="0"></div>
+</aside>
+<div id="tip" hidden></div>
+<script id="report" type="application/json"></script>
+<script>
+"use strict";
+// Every name shown here comes off the network, so text is only ever set as text.
+const $=id=>document.getElementById(id);
+function el(tag,props,...kids){
+  const node=document.createElement(tag);
+  for(const [k,v] of Object.entries(props||{})){
+    if(k==="on")for(const [e,f] of Object.entries(v))node.addEventListener(e,f);
+    else if(k==="css")for(const [n,x] of Object.entries(v))node.style.setProperty(n,x);
+    else if(k in node&&k!=="list")node[k]=v;else node.setAttribute(k,v);
+  }
+  for(const kid of kids.flat())if(kid!=null&&kid!==false)node.append(kid);
+  return node;
+}
+const SEV=["low","medium","high","critical"];
+const standalone=$("report").textContent.trim()!=="";
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let S=null,cursor=null,playing=false,tab="story",picked=null,openIncident=undefined,openAlert=null,query="",css={},lastPanel="";
+
+const size=n=>{for(const u of["B","KB","MB","GB","TB"]){if(n<1000||u==="TB")return(n>=10||u==="B"?Math.round(n):n.toFixed(1))+" "+u;n/=1000}};
+const clock=t=>t==null?"":new Date(t*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const plural=(n,one,many)=>n.toLocaleString()+" "+(n===1?one:many||one+"s");
+const color=s=>`var(--${s})`;
+
+function sevIcon(s){
+  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");
+  svg.setAttribute("viewBox","0 0 14 14");svg.setAttribute("aria-hidden","true");
+  p.setAttribute("d",{low:"M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2Z",medium:"M7 1 13.5 12.5H.5Z",high:"M7 .5 13.5 7 7 13.5.5 7Z",critical:"M4.2.5h5.6l3.7 3.7v5.6l-3.7 3.7H4.2L.5 9.8V4.2Z"}[s]);
+  p.style.fill=color(s);svg.append(p);return svg;
+}
+const sev=s=>el("span",{className:"sev"},sevIcon(s),s);
+
+/* ---------- time ---------- */
+const at=()=>cursor==null?Infinity:S.timeline.t0+(cursor+1)*S.timeline.size;
+const lastBucket=()=>Math.max(0,S.timeline.buckets.length-1);
+function setCursor(value){cursor=value;if(value==null)playing=false;renderTime();renderPanel();}
+
+/* ---------- map ---------- */
+const sky=$("sky"),g=sky.getContext("2d");
+let spots=new Map(),W=0,H=0,hover=null,byId=new Map(),flagged=new Map(),paths=new Map();
+
+function layout(){
+  const locals=S.nodes.filter(n=>n.local),router=locals.find(n=>n.kind==="router");
+  const ring=locals.filter(n=>n!==router).sort((a,b)=>a.first-b.first||(a.id<b.id?-1:1));
+  const cx=W/2,cy=H/2+8,rx=Math.max(80,W/2-Math.min(150,W*.2)),ry=Math.max(80,H/2-52),aim=new Map(),target=new Map();
+  if(router)target.set(router.id,[cx,cy,0]);
+  ring.forEach((n,i)=>{
+    const a=i/ring.length*Math.PI*2-Math.PI/2,row=ring.length>26?(i%2?.62:.42):.5;
+    aim.set(n.id,a);target.set(n.id,[cx+Math.cos(a)*rx*row,cy+Math.sin(a)*ry*row,a]);
+  });
+  const pull=new Map();
+  for(const e of S.edges)for(const [me,peer] of[[e.a,e.b],[e.b,e.a]])if(aim.has(peer)&&!aim.has(me)){
+    const v=pull.get(me)||[0,0],w=Math.sqrt(e.bytes);v[0]+=Math.cos(aim.get(peer))*w;v[1]+=Math.sin(aim.get(peer))*w;pull.set(me,v);
+  }
+  const angle=n=>{const v=pull.get(n.id)||[0,1];return Math.atan2(v[1],v[0])};
+  const far=S.nodes.filter(n=>!n.local).map(n=>[angle(n),n]).sort((a,b)=>a[0]-b[0]||(a[1].id<b[1].id?-1:1));
+  // Even spacing, rotated so the ring lines up with where its peers sit.
+  let sx=0,sy=0;far.forEach(([a],i)=>{const d=a-i/far.length*Math.PI*2;sx+=Math.cos(d);sy+=Math.sin(d)});
+  const turn=Math.atan2(sy,sx);
+  far.forEach(([,n],i)=>{const a=i/far.length*Math.PI*2+turn;target.set(n.id,[cx+Math.cos(a)*rx,cy+Math.sin(a)*ry,a])});
+  const next=new Map();
+  for(const [id,[x,y,a]] of target){const o=spots.get(id);next.set(id,{x:o?o.x:cx+(x-cx)*.6,y:o?o.y:cy+(y-cy)*.6,tx:x,ty:y,a})}
+  spots=next;
+}
+function flags(){
+  flagged=new Map();paths=new Map();const now=at();
+  const focus=S.incidents.find(i=>i.id===openIncident);
+  for(const a of S.alerts){
+    if(a.first>now||a.severity==="low"||(focus&&!focus.alerts.includes(a.id)))continue;
+    for(const id of[a.actor,a.target])if(id&&(!flagged.has(id)||SEV.indexOf(flagged.get(id))<SEV.indexOf(a.severity)))flagged.set(id,a.severity);
+    if(a.actor&&a.target)for(const k of[a.actor+" "+a.target,a.target+" "+a.actor])if(!paths.has(k)||SEV.indexOf(paths.get(k))<SEV.indexOf(a.severity))paths.set(k,a.severity);
+  }
+}
+function recent(edge){
+  const end=cursor==null?lastBucket():cursor,span=Math.max(2,Math.ceil(6/S.timeline.size));let sum=0;
+  for(let i=edge.buckets.length-1;i>=0;i--){const [b,v]=edge.buckets[i];if(b>end)continue;if(b<=end-span)break;sum+=v}
+  return sum;
+}
+function readCss(){const s=getComputedStyle(document.documentElement);for(const k of["bg","panel","ink","dim","line","local","remote","edge","low","medium","high","critical"])css[k]=s.getPropertyValue("--"+k).trim()}
+function resize(){
+  const d=devicePixelRatio||1;W=$("map").clientWidth;H=$("map").clientHeight;
+  sky.width=W*d;sky.height=H*d;g.setTransform(d,0,0,d,0,0);
+  if(S){layout();if(still||standalone)settle();renderTime();paint(performance.now())}
+}
+function settle(){for(const s of spots.values()){s.x=s.tx;s.y=s.ty}}
+const radius=n=>n.kind==="router"?15:Math.min(17,(n.local?8:5)+Math.log10(1+(n.up+n.down)/20000)*2);
+
+function draw(ms){paint(ms);requestAnimationFrame(draw)}
+function paint(ms){
+  if(!S)return;
+  g.clearRect(0,0,W,H);
+  for(const s of spots.values()){s.x+=(s.tx-s.x)*.12;s.y+=(s.ty-s.y)*.12}
+  const now=at(),cx=W/2,cy=H/2+8,overview=cursor==null&&S.meta.finished;
+  const focus=S.incidents.find(i=>i.id===openIncident),chosen=picked||hover;
+  for(const e of S.edges){
+    if(e.first>now)continue;
+    const a=spots.get(e.a),b=spots.get(e.b);if(!a||!b)continue;
+    const load=overview?0:recent(e),bad=paths.get(e.a+" "+e.b);
+    const touched=chosen&&(e.a===chosen||e.b===chosen);
+    let mx=(a.x+b.x)/2+(cx-(a.x+b.x)/2)*.28,my=(a.y+b.y)/2+(cy-(a.y+b.y)/2)*.28;
+    const far=Math.hypot(a.x-b.x,a.y-b.y);
+    // Bow around the centre, so a line between opposite devices doesn't seem to touch the router.
+    if(Math.hypot(mx-cx,my-cy)<45&&Math.hypot(a.x-cx,a.y-cy)>45&&Math.hypot(b.x-cx,b.y-cy)>45){mx+=(b.y-a.y)/far*95;my-=(b.x-a.x)/far*95}
+    g.beginPath();g.moveTo(a.x,a.y);g.quadraticCurveTo(mx,my,b.x,b.y);
+    g.strokeStyle=bad?css[bad]:touched?css.ink:css.edge;
+    g.globalAlpha=touched?.9:chosen?.08:bad?.85:focus?.12:load?.75:overview?.4:.16;
+    g.lineWidth=bad||touched?2:overview?Math.min(3,.6+Math.log10(1+e.bytes/1e5)*.8):load?1.6:1;g.stroke();
+    if(load&&!still&&g.globalAlpha>.2){
+      g.fillStyle=bad?css[bad]:css.local;g.globalAlpha=.95;
+      const n=Math.min(4,1+Math.floor(Math.log10(1+load/2000)));
+      for(let i=0;i<n;i++){const t=(ms/1500+i/n+e.a.length*.13)%1,u=1-t;
+        g.beginPath();g.arc(u*u*a.x+2*u*t*mx+t*t*b.x,u*u*a.y+2*u*t*my+t*t*b.y,2.1,0,7);g.fill()}
+    }
+  }
+  const named=new Set(S.nodes.filter(n=>!n.local).slice(0,26).map(n=>n.id)),crowd=S.nodes.filter(n=>n.local).length>44;
+  g.font='12.5px system-ui,"Segoe UI",sans-serif';g.lineJoin="round";
+  for(const n of S.nodes){
+    const s=spots.get(n.id);if(!s||n.first>now)continue;
+    const r=radius(n),mark=flagged.get(n.id),me=n.id===chosen;
+    const off=(focus&&!focus.nodes.includes(n.id)&&!me)||(chosen&&!me&&!S.edges.some(e=>(e.a===chosen&&e.b===n.id)||(e.b===chosen&&e.a===n.id)));
+    g.globalAlpha=off?.28:1;
+    g.beginPath();g.arc(s.x,s.y,r+2,0,7);g.fillStyle=css.bg;g.fill();
+    g.beginPath();g.arc(s.x,s.y,r,0,7);
+    if(n.local){g.fillStyle=css.local;g.fill();if(n.kind==="router"){g.beginPath();g.arc(s.x,s.y,r-5,0,7);g.strokeStyle=css.bg;g.lineWidth=2;g.stroke()}}
+    else{g.strokeStyle=css.remote;g.lineWidth=2;g.stroke()}
+    if(mark){g.beginPath();g.arc(s.x,s.y,r+5,0,7);g.strokeStyle=css[mark];g.lineWidth=2.5;g.stroke()}
+    if(mark||me||(n.local?!crowd||n.kind==="router":named.has(n.id))){
+      const text=n.label.length>26?n.label.slice(0,25)+"…":n.label;let x=s.x,y=s.y+r+18;g.textAlign="center";
+      if(!n.local){const side=Math.cos(s.a);if(Math.abs(side)>.35){g.textAlign=side>0?"left":"right";x=s.x+Math.sign(side)*(r+(mark?11:7));y=s.y+4}else y=Math.sin(s.a)<0?s.y-r-(mark?12:8):s.y+r+(mark?20:16)}
+      g.strokeStyle=css.bg;g.lineWidth=4;g.strokeText(text,x,y);
+      g.fillStyle=mark||n.local?css.ink:css.dim;g.fillText(text,x,y);
+    }
+  }
+  g.globalAlpha=1;
+}
+function hit(ev){
+  const box=sky.getBoundingClientRect(),x=ev.clientX-box.left,y=ev.clientY-box.top;let best=null,d=22;
+  for(const n of S?S.nodes:[]){const s=spots.get(n.id);if(!s||n.first>at())continue;const q=Math.hypot(s.x-x,s.y-y);if(q<d){d=q;best=n.id}}
+  return best;
+}
+function tip(ev,text){const t=$("tip");t.hidden=!text;if(!text)return;t.textContent=text;t.style.left=Math.min(innerWidth-t.offsetWidth-8,ev.clientX+14)+"px";t.style.top=Math.min(innerHeight-t.offsetHeight-8,ev.clientY+14)+"px"}
+sky.addEventListener("pointermove",ev=>{hover=hit(ev);sky.style.cursor=hover?"pointer":"";const n=byId.get(hover);tip(ev,n?`${n.label}: ${size(n.up)} sent, ${size(n.down)} received`:"")});
+sky.addEventListener("pointerleave",ev=>{hover=null;tip(ev,"")});
+sky.addEventListener("click",ev=>pick(hit(ev)));
+function pick(id){picked=id===picked?null:id;renderCard()}
+
+function renderCard(){
+  const card=$("card"),n=byId.get(picked);card.hidden=!n;if(!n){picked=null;return}
+  const peers=S.edges.filter(e=>e.a===n.id||e.b===n.id).slice(0,6),row=(k,v)=>v&&[el("dt",{},k),el("dd",{},v)];
+  card.replaceChildren(
+    el("button",{className:"close",ariaLabel:"Close",on:{click:()=>pick(null)}},"×"),
+    el("h2",{},n.label),el("div",{className:"dim"},[n.local?n.kind||"device":"internet host",n.vendor].filter(Boolean).join(", ")),
+    el("dl",{},row("Address",el("span",{className:"mono"},n.ips.slice(0,4).join(", ")+(n.ips.length>4?" and more":""))),
+      n.local&&row("MAC",n.mac&&el("span",{className:"mono"},n.mac)),row("Seen",`${clock(n.first)} to ${clock(n.last)}`),
+      row("Traffic",`${size(n.up)} sent, ${size(n.down)} received`),row("Offers",n.serves.join(", ")),
+      n.local&&row("JA4",n.ja4.length?el("span",{className:"mono"},n.ja4.slice(0,3).join(" ")):null),
+      row("Talks to",peers.length&&el("span",{},peers.map((e,i)=>{const o=byId.get(e.a===n.id?e.b:e.a);
+        return[i?", ":"",el("button",{className:"link",on:{click:()=>pick(o.id)}},o.label),` (${e.services.join(", ")})`]}).flat()))));
+}
+
+/* ---------- timeline ---------- */
+function renderTime(){
+  const canvas=$("bars"),c=canvas.getContext("2d"),d=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
+  canvas.width=w*d;canvas.height=h*d;c.scale(d,d);
+  const b=S.timeline.buckets,n=Math.max(b.length,1),max=Math.sqrt(Math.max(1,...b.map(x=>x[0]))),step=w/n,floor=h-13;
+  b.forEach(([v],i)=>{const t=v?Math.max(1.5,Math.sqrt(v)/max*(floor-3)):0;c.globalAlpha=cursor==null||i<=cursor?1:.3;c.fillStyle=css.local;c.fillRect(i*step,floor-t,Math.max(1,step-(step>4?2:0)),t)});
+  c.globalAlpha=1;c.fillStyle=css.line;c.fillRect(0,floor,w,1);
+  for(const a of S.alerts){if(a.severity==="low")continue;const x=Math.min(w-4,Math.max(4,(a.first-S.timeline.t0)/S.timeline.size*step));
+    c.beginPath();c.moveTo(x,floor+3);c.lineTo(x+5,floor+12);c.lineTo(x-5,floor+12);c.closePath();c.fillStyle=css[a.severity];c.fill()}
+  if(cursor!=null){c.fillStyle=css.ink;c.fillRect(Math.min(w-2,(cursor+1)*step-1),0,2,h)}
+  const r=$("cursor");r.max=lastBucket();r.value=cursor==null?lastBucket():cursor;r.setAttribute("aria-valuetext",clock(Math.min(at(),S.meta.now)));
+  $("when").textContent=cursor==null?(S.meta.finished?"Whole recording":"Live"):"Showing "+clock(at());
+  $("scale").textContent=S.meta.start==null?"":`Traffic, ${clock(S.meta.start)} to ${clock(S.meta.now)} (square-root scale). Triangles are alerts.`;
+  $("play").textContent=playing?"Pause":"Play";$("now").disabled=cursor==null;$("now").textContent=S.meta.finished?"Show all":"Latest";
+}
+$("cursor").addEventListener("input",ev=>{playing=false;setCursor(+ev.target.value);flags()});
+$("now").addEventListener("click",()=>{setCursor(null);flags()});
+$("play").addEventListener("click",()=>{playing=!playing;if(playing&&(cursor==null||cursor>=lastBucket()))cursor=0;renderTime();renderPanel();flags()});
+$("track").addEventListener("pointermove",ev=>{const box=$("track").getBoundingClientRect(),i=Math.floor((ev.clientX-box.left)/box.width*S.timeline.buckets.length),b=S.timeline.buckets[i];if(b)tip(ev,`${clock(S.timeline.t0+i*S.timeline.size)}: ${size(b[0])}, ${plural(b[1],"packet")}`)});
+$("track").addEventListener("pointerleave",ev=>tip(ev,""));
+setInterval(()=>{if(!playing||!S)return;if(cursor>=lastBucket()){setCursor(null);flags();return}
+  setCursor(Math.min(lastBucket(),cursor+Math.max(1,Math.round(lastBucket()/240))));flags()},80);
+
+/* ---------- side panel ---------- */
+function alertBody(a){
+  return el("div",{className:"why"},el("p",{},a.why),el("p",{className:"dim"},"Innocent explanation: "+a.benign),
+    el("dl",{},el("dt",{},"Technique"),el("dd",{},a.technique),el("dt",{},"Confidence"),el("dd",{},a.confidence)),
+    a.evidence&&!standalone?el("p",{css:{margin:"10px 0 0"}},el("a",{className:"button",href:`/api/evidence/${a.id}.pcap`},`Download ${plural(a.evidence,"evidence packet")}`)):null);
+}
+function story(){
+  const now=at(),bad=S.incidents.filter(i=>i.severity!=="low"),urgent=bad.filter(i=>SEV.indexOf(i.severity)>1);
+  const top=urgent.length?plural(urgent.length,"incident needs","incidents need")+" your attention":bad.length?"Nothing urgent. "+plural(bad.length,"thing")+" to check":
+    S.meta.packets?"Nothing suspicious so far":"Listening";
+  const out=[el("p",{className:"verdict"},top)];
+  for(const w of S.meta.warnings)out.push(el("p",{className:"note"},w));
+  if(S.meta.dropped)out.push(el("p",{className:"note"},plural(S.meta.dropped,"packet")+" arrived too fast to analyse. Use --filter to narrow the capture."));
+  if(S.meta.mode==="live")out.push(el("p",{className:"dim"},"On a switched network you see this machine's traffic plus broadcasts. To see everyone's, run Airwire on the router or a mirror port."));
+  const alerts=new Map(S.alerts.map(a=>[a.id,a]));
+  if(openIncident===undefined&&S.incidents.length&&S.meta.finished&&!S.meta.warnings.length)openIncident=null;
+  for(const i of S.incidents){
+    const open=i.id===openIncident;
+    out.push(el("article",{className:"incident"},
+      el("button",{ariaExpanded:String(open),on:{click:()=>{openIncident=open?null:i.id;openAlert=null;picked=null;renderCard();flags();renderPanel(true)}}},
+        sev(i.severity),el("h2",{},i.headline),open?null:el("div",{className:"stages"},`${clock(i.first)}, ${plural(i.alerts.length,"finding")}`)),
+      open&&el("div",{className:"body"},
+        el("div",{className:"stages"},i.stages.join(", then ")),
+        el("ol",{className:"story"},i.alerts.map(id=>{const a=alerts.get(id),shown=openAlert===id;
+          return el("li",{className:a.first>now?"later":"",css:{"--c":color(a.severity)}},
+            el("button",{className:"step",ariaExpanded:String(shown),on:{click:()=>{openAlert=shown?null:id;renderPanel(true)}}},el("time",{},clock(a.first)),a.story),shown&&alertBody(a))})),
+        el("h3",{},"What to do"),el("ul",{className:"do"},i.steps.map(s=>el("li",{},s))))));
+  }
+  return out;
+}
+function table(heads,rows){return el("div",{className:"scroll"},el("table",{},el("thead",{},el("tr",{},heads.map(h=>el("th",{className:h.n?"n":""},h.t)))),el("tbody",{},rows)))}
+function nodesTable(local){
+  const match=S.nodes.filter(n=>n.local===local&&(!query||[n.label,n.vendor,n.kind,n.mac,...n.ips].join(" ").toLowerCase().includes(query)));
+  const total=local?S.meta.devices:S.meta.remotes,shown=S.nodes.filter(n=>n.local===local).length;
+  return[el("input",{type:"search",id:"q",placeholder:local?"Find a device":"Find a site",ariaLabel:"Filter",value:query,on:{input:ev=>{query=ev.target.value.toLowerCase();renderPanel(true);const q=$("q");q.focus();q.setSelectionRange(q.value.length,q.value.length)}}}),
+    table([{t:local?"Device":"Site"},{t:"Address"},{t:"Sent",n:1},{t:"Received",n:1}],match.sort((a,b)=>b.up+b.down-a.up-a.down).map(n=>el("tr",{},
+      el("td",{},el("button",{className:"link",on:{click:()=>{picked=null;pick(n.id)}}},n.label),el("div",{className:"dim"},[local?n.kind:null,n.vendor].filter(Boolean).join(", "))),
+      el("td",{className:"mono"},n.ips[0]||n.mac),el("td",{className:"n"},size(n.up)),el("td",{className:"n"},size(n.down))))),
+    total>shown?el("p",{className:"dim"},`Showing the busiest ${shown} of ${total.toLocaleString()}.`):null];
+}
+function wifi(){
+  if(!S.aps.length)return[el("p",{className:"verdict"},"No Wi-Fi networks seen"),el("p",{className:"dim"},"Airwire lists nearby networks during live capture on Windows and Linux. Attacks on Wi-Fi itself show up only with --monitor, or in a capture made in monitor mode.")];
+  const twins=new Set(S.alerts.filter(a=>a.type==="evil_twin"||a.type==="wifi_karma").map(a=>a.actor));
+  return[!S.meta.wifi_frames&&el("p",{className:"dim"},"From your system's network list. Use --monitor to also catch disconnect attacks and Wi-Fi traps."),
+    table([{t:"Network"},{t:"Security"},{t:"Ch",n:1},{t:"Signal",n:1}],S.aps.map(a=>el("tr",{},
+      el("td",{},el("b",{},a.ssid||"(hidden)"),el("div",{className:"mono dim"},a.bssid),a.vendor&&el("div",{className:"dim"},a.vendor)),
+      el("td",{},a.security||"Unknown",twins.has("ap:"+a.bssid)?el("div",{},sev("high")," look-alike"):["Open","WEP"].includes(a.security)?el("div",{className:"dim"},"not private"):null),
+      el("td",{className:"n"},a.channel??""),el("td",{className:"n"},a.signal==null?"":a.signal+" dBm"))))];
+}
+function renderPanel(force){
+  // Rebuild only when something visible changed, so reading and focus survive updates.
+  const key=JSON.stringify([tab,openIncident,openAlert,query,tab==="story"?[S.incidents,S.alerts.map(a=>[a.why,a.first<=at()]),S.meta.warnings,S.meta.dropped>0,S.meta.packets>0]:tab==="wifi"?S.aps:S.nodes.map(n=>[n.id,n.label,Math.round(Math.log(1+n.up+n.down)*4)])]);
+  if(key===lastPanel)return;
+  if(!force&&document.activeElement===$("q")&&lastPanel)return;
+  lastPanel=key;const p=$("panel"),y=p.scrollTop,focus=p.contains(document.activeElement)?[...p.querySelectorAll("button,a,input")].indexOf(document.activeElement):-1;
+  p.replaceChildren(...(tab==="story"?story():tab==="wifi"?wifi():nodesTable(tab==="devices")).filter(Boolean));
+  p.scrollTop=y;if(focus>=0)p.querySelectorAll("button,a,input")[focus]?.focus({preventScroll:true});
+}
+const tabs=["story","devices","sites","wifi"];
+function setTab(t){tab=t;query="";for(const x of tabs){const b=$("t-"+x);b.setAttribute("aria-selected",x===t);b.tabIndex=x===t?0:-1}if(S){lastPanel="";renderPanel(true);$("panel").scrollTop=0}}
+for(const t of tabs){$("t-"+t).addEventListener("click",()=>setTab(t));$("t-"+t).addEventListener("keydown",ev=>{const d={ArrowRight:1,ArrowLeft:-1}[ev.key];if(d){const n=tabs[(tabs.indexOf(t)+d+4)%4];setTab(n);$("t-"+n).focus()}})}
+
+function show(state){
+  const first=!S,ids=S?S.nodes.map(n=>n.id).sort().join():"";S=state;byId=new Map(S.nodes.map(n=>[n.id,n]));
+  const m=S.meta;$("empty").hidden=S.nodes.length>0;$("legend").hidden=!S.nodes.length;
+  $("mode").textContent=m.simulated?"Simulated":m.mode==="file"?"Recording":m.finished?"Stopped":"Live";$("mode").classList.toggle("sim",m.simulated);
+  $("source").textContent=m.source;
+  $("stats").replaceChildren(...[[m.devices,"device"],[m.remotes,"internet host"],[S.aps.length,"Wi-Fi network"],[m.packets,"packet"]].map(([n,w])=>el("span",{},el("b",{},n.toLocaleString())," "+w+(n===1?"":"s"))),el("span",{},el("b",{},size(m.bytes))));
+  if(first||ids!==S.nodes.map(n=>n.id).sort().join())layout();
+  if(first&&(still||standalone||m.finished))settle();
+  if(first&&S.incidents.length&&m.finished)openIncident=S.incidents[0].id;
+  flags();renderTime();renderPanel();if(picked)renderCard();
+}
+async function poll(){
+  try{
+    const r=await fetch("/api/state?since="+encodeURIComponent(S?S.stamp:""));const next=await r.json();
+    if(!next.same)show(next);$("source").classList.remove("gone");
+  }catch{if(S)$("mode").textContent="Disconnected"}
+  setTimeout(poll,S&&S.meta.finished?4000:1000);
+}
+readCss();matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{readCss();if(S)renderTime()});
+setTab("story");resize();new ResizeObserver(resize).observe($("map"));
+if(standalone){$("save").hidden=true;show(JSON.parse($("report").textContent))}else poll();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
