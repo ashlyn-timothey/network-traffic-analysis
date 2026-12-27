@@ -1,10 +1,13 @@
 """Local web interface. It listens on 127.0.0.1 only, and there's no way to change it."""
 
 import base64
+import csv
 import gzip
 import hashlib
+import io
 import json
 import re
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
@@ -32,6 +35,39 @@ def page(snapshot: dict | None = None) -> tuple[str, str]:
     return html, policy
 
 
+def maker_of(node) -> str:
+    maker = node["about"].get("maker") or node["vendor"] or ""
+    return "Hidden by device" if maker == "Private address" else maker
+
+
+def devices_csv(nodes) -> str:
+    """The device list for a spreadsheet."""
+    def safe(value):
+        # Names come from the network, and a spreadsheet would run "=..." as a formula.
+        text = "" if value is None else str(value)
+        return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+    def clock(ts):
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))
+
+    out = io.StringIO()
+    table = csv.writer(out)
+    table.writerow(["Name", "Type", "IP address", "Other addresses", "Hardware address",
+                    "Maker", "Model", "Services", "Features", "Worth checking",
+                    "Bytes sent", "Bytes received", "First seen", "Last seen"])
+    for n in nodes:
+        about = n["about"]
+        table.writerow([safe(value) for value in (
+            n["label"], n["kind"], n["ips"][0] if n["ips"] else "",
+            " ".join(n["ips"][1:]), n["mac"], maker_of(n),
+            about.get("model"), ", ".join(f"{name} ({port})" for port, name in
+                                          about.get("ports", [])),
+            ", ".join(about.get("features", [])),
+            "; ".join(title for _, title, _ in about.get("notes", [])),
+            n["up"], n["down"], clock(n["first"]), clock(n["last"]))])
+    return out.getvalue()
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
@@ -52,6 +88,35 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_POST(self):
+        # Only this page may start a search. Browsers always send Origin on a POST.
+        if (self.headers.get("Host") not in self.server.hosts
+                or self.headers.get("Origin") != f"http://{self.headers.get('Host')}"):
+            self._send(403, b"forbidden", "text/plain")
+            return
+        path, engine = urlsplit(self.path).path, self.server.engine
+        if path == "/api/search" and engine.finder:
+            self._send(202 if engine.finder() else 409, b"{}", "application/json")
+        elif path == "/api/dns" and engine.start_dns:
+            self._send(202 if engine.start_dns() else 409, b"{}", "application/json")
+        elif path == "/api/device" and engine.known:
+            try:
+                size = int(self.headers.get("Content-Length", ""))
+                if not 0 < size <= 2000:
+                    raise ValueError
+                asked = json.loads(self.rfile.read(size))
+                mac, name, mine = asked["mac"], asked.get("name"), asked.get("mine")
+                if not (isinstance(mac, str) and isinstance(name, str | None)
+                        and isinstance(mine, bool | None)):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError, AttributeError):
+                self._send(400, b"bad request", "text/plain")
+                return
+            self._send(200 if engine.recognise(mac, name, mine) else 404, b"{}",
+                       "application/json")
+        else:
+            self._send(404, b"not found", "text/plain")
+
     def do_GET(self):
         # Refuse DNS-rebinding and cross-site reads: the data is private.
         if (self.headers.get("Host") not in self.server.hosts
@@ -71,13 +136,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, b'{"same":true}', "application/json")
                 return
             state = engine.snapshot()
-            state["stamp"] = stamp
+            state["stamp"], state["ui"] = stamp, page()[1]
             self._send(200, json.dumps(state, separators=(",", ":")).encode(),
                        "application/json")
         elif url.path == "/api/report.html":
             html, _ = page(engine.snapshot())
             self._send(200, html.encode(), "text/html; charset=utf-8",
                        download="airwire-report.html")
+        elif url.path == "/api/activity":
+            since = parse_qs(url.query).get("since", [""])[0]
+            report = {"same": True} if since == str(engine.activity.revision) \
+                else engine.activity_report()
+            self._send(200, json.dumps(report, separators=(",", ":")).encode(),
+                       "application/json")
+        elif url.path == "/api/devices.csv":
+            nodes = [n for n in engine.snapshot()["nodes"] if n["local"]]
+            self._send(200, devices_csv(nodes).encode("utf-8-sig"),
+                       "text/csv; charset=utf-8", download="airwire-devices.csv")
         elif match := re.fullmatch(r"/api/evidence/(a\d{1,6})\.pcap", url.path):
             frames = engine.alert_frames(match[1])
             if not frames:

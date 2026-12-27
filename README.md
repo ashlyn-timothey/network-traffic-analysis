@@ -10,12 +10,14 @@ explained as a story instead of a pile of alerts.**
 
 ![A simulated break-in replayed on the Airwire map](docs/images/replay.gif)
 
-> doorbell-cam hammered SSH on family-nas with 65 connections, and one login looks
-> successful. Then family-nas uploaded 61 MB to 203.0.113.66
+> **family-nas was probably broken into.** doorbell-cam guessed passwords until one seems
+> to have worked. After that, family-nas sent a lot of data to 203.0.113.66.
 
 That's one incident, joined from six separate detections across three machines.
 
-## Try it in ten seconds
+[Quick start](#quick-start) · [Usage](#usage) · [Features](#features) · [Detections](#detections) · [DNS mode](#dns-mode) · [Privacy](#privacy) · [Scope & limitations](#scope-and-limitations) · [Development](#development)
+
+## Quick start
 
 You need Python 3.10 or later. The demo needs no admin rights, no packet driver and no
 network. It plays a simulated break-in on a fictional home network.
@@ -25,7 +27,7 @@ pip install git+https://github.com/ashlyn-timothey/network-traffic-analysis
 airwire demo
 ```
 
-## Then point it at something real
+## Usage
 
 ```sh
 airwire live                          # watch your network
@@ -33,17 +35,32 @@ airwire live --monitor -i wlan0       # raw Wi-Fi frames, with a capable adapter
 airwire open capture.pcapng           # explore a recording
 airwire scan capture.pcap --report report.html --fail-on high   # for scripts and CI
 airwire wifi                          # nearby networks and their security
-airwire devices                       # devices your system already knows about
+airwire devices --find                # every device: name, IP, type, maker, services
 ```
 
 `live` needs [Npcap](https://npcap.com) on Windows, or libpcap with `sudo` on Linux and
 macOS. Only watch networks you own or have permission to monitor.
 
-## What makes it different
+## Features
 
+- **Anyone can read it.** The first screen says whether something is wrong, what happened
+  and what to do first, in plain language. Technical detail is one click away.
 - **It tells you what happened.** When the victim of one attack starts causing trouble
   itself, Airwire links the two and shows the whole chain in order.
-- **You can rewind.** Drag the timeline or press Play to see who was talking to whom at
+- **It lists every device.** Press Find all devices to get each one's name, IP and
+  hardware address, maker, model and open services, and save the list as a spreadsheet.
+  It never tries to sign in anywhere. Apart from DNS mode, nothing else sends traffic.
+- **It checks each device for weak spots.** The same scan reads the plain greeting each
+  open service sends and points out things worth checking in plain language: Telnet or
+  FTP without encryption, a database or remote desktop left open, a web page with no
+  HTTPS. It only reports what it sees; it never tries to break in.
+- **It notices strangers.** Airwire remembers the devices on your network and points out
+  a new one, with a browser notification if you like. Give devices your own names.
+- **It shows where devices go.** See the websites each device contacted, when, and how
+  much data moved. HTTPS hides the page, so full links appear only for unencrypted sites.
+- **It can include every device's websites.** Turn on DNS mode and point your phone, TV
+  or whole network at this machine. [How it works](#dns-mode).
+- **You can rewind.** Drag the timeline or press Replay to see who was talking to whom at
   any moment.
 - **Every finding shows its reasoning.** You get the numbers behind it, the most likely
   innocent explanation, the MITRE ATT&CK technique, what to do next, and the evidence
@@ -51,35 +68,81 @@ macOS. Only watch networks you own or have permission to monitor.
 - **It checks whether anyone answered.** Browsing 40 sites gets 40 replies, while a
   scanner mostly gets silence. That difference removes a classic false alarm.
 - **It's private.** The interface listens only on your own machine and nothing is
-  uploaded. Passwords are detected but never stored, and evidence is cut down to packet
-  headers, plus the contents of DNS lookups and Wi-Fi management frames.
+  uploaded. Browsing activity stays in memory and out of saved reports. Only the list of
+  known devices is kept, in `~/.airwire` (turn it off with `--no-memory`). Passwords are
+  detected but never stored, and evidence is cut down to packet headers, plus the
+  contents of DNS lookups and Wi-Fi management frames.
 - **It has no dependencies.** It's all Python's standard library, including the packet
   capture. The interface is one HTML file with no external requests.
 
-![An incident open in the Story panel](docs/images/story.png)
+![The overview: three problems, the worst one first, with the path the attack took](docs/images/overview.png)
 
-## What it detects
+## Detections
 
 | Stage | Detections |
 |---|---|
 | Reconnaissance | Port scans (including slow, UDP, FIN, NULL and Xmas), network sweeps, device discovery |
+| Your own check | Open services and weak spots on your devices (Find all devices) |
 | Access | Password guessing and likely successful logins, lateral movement, SYN floods |
 | Interception | ARP spoofing, second DHCP server, LLMNR/NetBIOS poisoning |
 | Wi-Fi | Disconnect attacks, look-alike networks, Wi-Fi traps (KARMA), fake network floods |
 | Command and control | Timed check-ins, DNS tunnelling, generated domains, ping tunnels, cryptomining, your own blocklist |
 | Exfiltration | Large one-sided uploads |
-| Exposure | Passwords sent without encryption, outdated TLS |
+| Exposure | New devices on your network, passwords sent without encryption, outdated TLS |
 
 `airwire rules` prints the full list. Tune it with `--sensitivity`, silence your own
 scanner with `--trust`, and add indicators with `--blocklist`.
 
-## What it can and can't see
+## DNS mode
+
+```sh
+airwire live --dns
+```
+
+Before a device opens a website, it asks a DNS server for the address. In DNS mode it can
+ask Airwire, which records the site name for that device, passes the question to your
+router and returns the answer unchanged. The Activity page walks you through the setup:
+allow port 53 in your firewall, try one phone, then change your router's DHCP settings if
+you want the whole network. On Linux and macOS it needs `sudo` for port 53.
+
+- **The machine must stay on.** Devices that use it can't open websites while it sleeps or
+  Airwire is closed. Put their DNS back to automatic before you stop using it.
+- **You get site names from now on**, not pages and not past history.
+- **Some lookups go around it:** VPNs, iCloud Private Relay, Android's Private DNS and
+  browsers with secure DNS. Airwire doesn't try to block them.
+- **Only your own network gets answers.** Questions from outside are ignored.
+- **Get consent.** Tell the people who use your network that you log site names.
+
+## Privacy
+
+Your data stays on the computer that runs Airwire. There is no account, server, telemetry
+or update check, and the authors never receive anything. Someone who clones this
+repository gets the code and a made-up demo network, and their data stays with them.
+
+| Data | Where it lives |
+|---|---|
+| Websites, links and times | Memory only. Gone when Airwire stops |
+| Traffic and evidence | Memory only, unless you download an evidence file |
+| Known devices and the names you give them | `~/.airwire/devices.json` in your home folder |
+| Reports and device lists | Only where you save them |
+| Investigations from the separate Streamlit workspace | `data/` in your copy, ignored by git |
+
+- Saved reports leave out websites and links, but they do contain device names and
+  addresses. Read one before you share it.
+- In DNS mode, lookups go to your router and on to your internet provider, as they did
+  before. `--dns-upstream` sends them to a server you choose instead.
+- To forget everything, stop Airwire and delete the `.airwire` folder.
+
+## Scope and limitations
 
 Read this before you rely on it.
 
 - **Switches hide other devices' traffic.** On a normal network you see your own
   machine, plus broadcasts from everyone else. To see everything, run Airwire on the
   router or connect it to a mirror port.
+- **You mostly see your own browsing.** For the same reason, other devices' websites only
+  appear when they use [DNS mode](#dns-mode), or when Airwire runs where their traffic
+  passes. Tell the people who share your network before you do either.
 - **Wi-Fi attacks need monitor mode.** Without it you still get the list of nearby
   networks (Windows and Linux) and look-alike warnings. Disconnect attacks and traps
   need an adapter that supports monitor mode.
@@ -112,6 +175,9 @@ python -m pytest -q
 | `detectors.py`, `air.py` | Detection logic |
 | `rules.py`, `story.py` | What each finding means, and how findings join up |
 | `server.py`, `ui.html` | Local interface and standalone reports |
+| `finder.py`, `nearby.py` | Find devices, and read what the system already knows |
+| `resolver.py` | DNS mode: pass questions on and record who asked |
+| `activity.py`, `known.py` | Websites contacted, and devices seen before |
 | `demo.py` | The simulated network |
 
 Good first contributions are a new detector with a test for what must stay quiet, or a

@@ -1,6 +1,9 @@
 """Small, honest lookups: services, vendors, site names and device types."""
 
 import re
+import shutil
+import subprocess
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -46,17 +49,51 @@ _DATABASES = (
     "C:/Program Files (x86)/Nmap/nmap-mac-prefixes")
 
 
+_SUFFIX = re.compile(
+    r"[\s,.]+(inc|corp|corporate|corporation|co|ltd|limited|llc|gmbh|sas|sa|ag|bv|"
+    r"technologies|technology|international|electronics)\.?$", re.I)
+
+
+def short_maker(name: str) -> str:
+    """'Amazon Technologies Inc.' is just Amazon to most people."""
+    while (shorter := _SUFFIX.sub("", name).rstrip(" ,.")) != name and shorter:
+        name = shorter
+    return name
+
+
+def _from_wireshark() -> dict[str, str]:
+    program = shutil.which("tshark") or next((p for p in (
+        "C:/Program Files/Wireshark/tshark.exe",
+        "/Applications/Wireshark.app/Contents/MacOS/tshark") if Path(p).is_file()), None)
+    if program is None:
+        return {}
+    options = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+    try:
+        text = subprocess.run([program, "-G", "manuf"], capture_output=True, timeout=10,
+                              **options).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    makers = {}
+    for line in text.splitlines():
+        prefix, _, rest = line.partition("\t")
+        prefix, name = prefix.strip(), rest.split("\t")[-1].strip()
+        if len(prefix) == 8 and name:  # longer ones split a block between makers
+            makers[prefix.replace(":", "").lower()] = short_maker(name)
+    return makers
+
+
 @lru_cache(maxsize=1)
 def _installed() -> dict[str, str]:
-    """Use a full vendor list when nmap has already put one on this machine."""
+    """Use a full vendor list when Nmap or Wireshark already put one on this machine."""
     for path in _DATABASES:
         try:
             text = Path(path).read_text("utf-8", "replace")
         except OSError:
             continue
         rows = (line.split(" ", 1) for line in text.splitlines() if line[:1] != "#")
-        return {row[0].lower(): row[1].strip() for row in rows if len(row) == 2}
-    return {}
+        return {row[0].lower(): short_maker(row[1].strip())
+                for row in rows if len(row) == 2}
+    return _from_wireshark()
 
 
 def vendor(mac: str | None) -> str | None:
@@ -67,6 +104,20 @@ def vendor(mac: str | None) -> str | None:
     if known:
         return known
     return "Private address" if int(mac[:2], 16) & 2 else None
+
+
+def clean(text, limit=80) -> str:
+    """One printable line. Device replies can contain anything."""
+    text = "".join(c if c.isprintable() else " " for c in str(text))
+    return " ".join(text.split())[:limit]
+
+
+def device_name(text) -> str | None:
+    """A usable name, or None for the placeholders some devices send."""
+    text = re.sub(r"\\(\d{3})", lambda m: chr(min(int(m[1]), 255)), str(text))
+    text = clean(text)
+    junk = {"", "none", "null", "unknown", "localhost", "(none)", "android", "default"}
+    return None if text.lower() in junk else text
 
 
 _SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu", "ne", "or", "go"}
@@ -82,17 +133,18 @@ def base_domain(name: str) -> str:
 
 
 _KINDS = (
-    ("router", r"router|gateway|openwrt|fritz|unifi"),
+    ("router", r"router|gateway|openwrt|fritz|unifi|freebox|livebox"),
     ("camera", r"\bcam|camera|doorbell|hikvision|dahua|amcrest|wyze|_axis-video"),
     ("printer", r"printer|_ipp|_printer|_pdl|brother|epson|canon|laserjet"),
-    ("tv", r"\btv\b|-tv|tv-|roku|chromecast|_googlecast|appletv|bravia|firetv"),
+    ("tv", r"\btv\b|-tv|tv-|roku|chromecast|_googlecast|appletv|bravia|"
+           r"firetv|fire tv|android tv|smart ?tv"),
     ("nas", r"\bnas\b|nas-|-nas|synology|qnap|diskstation"),
-    ("speaker", r"sonos|homepod|echo|speaker"),
+    ("speaker", r"sonos|homepod|echo|speaker|_spotify-connect"),
     ("phone", r"iphone|android|pixel|galaxy|phone"),
     ("tablet", r"ipad|tablet"),
     ("console", r"nintendo|playstation|xbox|sony interactive"),
     ("smart home", r"_hap|hue|lifx|nest|espressif|thermostat|bulb|plug"),
-    ("computer", r"macbook|laptop|desktop|thinkpad|msft|pc\b|imac|raspberry"),
+    ("computer", r"\bmac\b|macbook|laptop|desktop|thinkpad|msft|\bpc\b|\bpc-|imac|raspberry"),
     ("virtual machine", r"vmware|virtualbox|hyper-v|qemu|parallels"),
 )
 

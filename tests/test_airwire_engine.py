@@ -358,3 +358,105 @@ def test_every_rule_is_exercised_by_a_test():
 
     text = Path(__file__).read_text("utf-8")
     assert [name for name in RULES if f'"{name}"' not in text] == []
+
+
+def test_every_detection_has_a_plain_explanation_it_can_fill_in():
+    import string
+
+    from airwire.rules import PLAIN, RULES
+
+    def names(*texts):
+        return {field for text in texts for _, field, _, _ in
+                string.Formatter().parse(text) if field}
+
+    assert set(PLAIN) - {"brute_force_success"} == set(RULES)
+    for key, plain in PLAIN.items():
+        rule = RULES["brute_force" if key == "brute_force_success" else key]
+        known = names(rule.why, rule.story, *rule.steps) | {"actor", "target"}
+        assert names(*plain) <= known, key
+
+
+def test_demo_break_in_is_explained_simply():
+    from airwire.demo import scene
+    from airwire.engine import Engine
+
+    engine = Engine()
+    engine.feed_many(scene())
+    worst = engine.snapshot()["incidents"][0]
+    assert worst["title"] == "family-nas was probably broken into"
+    assert worst["todo"][0].startswith("Disconnect doorbell-cam and family-nas")
+    assert not any("backup" in step for step in worst["todo"])
+    assert [(hop["from_label"], hop["to_label"]) for hop in worst["path"]] == [
+        ("doorbell-cam", "family-nas"), ("family-nas", "203.0.113.66")]
+    assert "?" not in worst["title"] + worst["impact"] + "".join(worst["todo"])
+
+
+def test_the_machine_running_airwire_is_labelled():
+    from airwire.demo import scene
+    from airwire.engine import Engine
+
+    engine = Engine()
+    engine.add_own(["192.168.1.60", "fe80::1"])
+    engine.feed_many(scene())
+    labels = {n["label"]: n["ips"] for n in engine.snapshot()["nodes"]}
+    assert "192.168.1.60" in labels["this computer"]
+    assert "doorbell-cam" not in labels
+
+
+def test_an_unidentified_own_machine_counts_as_a_computer():
+    from airwire.engine import Engine, Node
+
+    engine = Engine()
+    engine.add_own(["192.168.1.30"])
+    node = Node("192.168.1.30", True, 1.0)
+    node.ips, node.up = ["192.168.1.30"], 500
+    engine.nodes[node.id] = node
+    shown = engine.snapshot()["nodes"][0]
+    assert (shown["label"], shown["kind"]) == ("this computer", "computer")
+
+
+def test_new_devices_are_pointed_out_after_the_first_day(tmp_path):
+    from airwire.known import Known
+
+    path = tmp_path / "devices.json"
+
+    def home(*devices):
+        engine = Engine()
+        engine.known = Known(path)
+        engine.gateways.add("192.168.1.1")
+        engine.add_own(["192.168.1.30"])
+        engine.add_neighbours([("192.168.1.1", "00:04:20:00:00:01"),
+                               ("192.168.1.30", "00:04:20:00:00:30"), *devices], 1000.0)
+        return engine
+
+    phone, stranger = ("192.168.1.7", "00:04:20:00:00:07"), ("192.168.1.8", "b6:00:00:00:00:08")
+    first = home(phone)
+    first.check_known(1000.0, learned=True)
+    assert not first.detect.alerts
+
+    later = home(phone, stranger)
+    later.check_known(9000.0)
+    assert {(a.type, a.actor) for a in later.detect.alerts} == {("new_device", "192.168.1.8")}
+    assert later.snapshot()["incidents"][0]["title"] == "192.168.1.8 is new on your network"
+    assert later.recognise(stranger[1], name="Mum's\nphone", mine=True)
+    state = later.snapshot()
+    assert not state["incidents"]
+    assert "Mum's phone" in {n["label"] for n in state["nodes"]}
+
+    again = home(phone, stranger)
+    again.check_known(20000.0)
+    assert not again.detect.alerts
+    assert "Mum's phone" in {n["label"] for n in again.snapshot()["nodes"]}
+    assert not again.recognise("00:00:00:00:00:99", mine=True)
+
+
+@pytest.mark.parametrize("text", ["", "[]", "{", '{"networks": {"a": 1}}',
+                                  '{"networks": {"a": {"learned": 1, "devices": {"m": 3}}}}'])
+def test_a_damaged_memory_file_is_kept_and_reported(tmp_path, text):
+    from airwire.known import Known
+
+    path = tmp_path / "devices.json"
+    path.write_text(text)
+    known = Known(path)
+    assert known.problem and not known.networks
+    assert (tmp_path / "devices.damaged.json").read_text() == text

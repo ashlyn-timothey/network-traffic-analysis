@@ -167,3 +167,35 @@ def probe_lan(address: str) -> int:
             except OSError:
                 continue
     return sent
+
+
+def default_gateway() -> str | None:
+    """The router's IPv4 address."""
+    if sys.platform == "win32":
+        text = _run("powershell", "-NoProfile", "-NonInteractive", "-Command",
+                    "Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object "
+                    "{ $_.RouteMetric + $_.InterfaceMetric } | "
+                    "Select-Object -First 1 -ExpandProperty NextHop")
+    elif sys.platform == "darwin":
+        text = _run("route", "-n", "get", "default")
+    else:
+        text = _run("ip", "-4", "route", "show", "default")
+    found = re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text)
+    return found[0] if found and found[0] != "0.0.0.0" else None
+
+
+def lasting_ipv6(addresses) -> list[str]:
+    """Of this machine's IPv6 addresses, those that don't change every day."""
+    if sys.platform == "win32":
+        text = _run("powershell", "-NoProfile", "-NonInteractive", "-Command",
+                    "Get-NetIPAddress -AddressFamily IPv6 | Where-Object SuffixOrigin "
+                    "-ne Random | ForEach-Object { $_.IPAddress }")
+    elif sys.platform == "darwin":
+        text = "\n".join(line for line in _run("ifconfig").splitlines()
+                         if "temporary" not in line)
+    else:
+        text = "\n".join(line for line in _run("ip", "-6", "-o", "addr").splitlines()
+                         if "temporary" not in line)
+    lasting = set(re.split(r"[\s/%]+", text.lower()))
+    return [a for a in addresses if ":" in a and not a.startswith("fe80:")
+            and a in lasting]
