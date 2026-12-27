@@ -93,7 +93,7 @@ class Resolver:
         self.block_ads = block_ads      # whether to act on it (toggled at runtime)
         self.filtered = 0               # ad/tracker questions answered with nowhere
         self.filtered_by: dict[str, int] = {}  # per client address
-        self.asked = self.failed = 0
+        self.asked = self.failed = self.errors = 0
         self.trouble = False  # the router didn't answer the latest question
         self.served: dict[str, float] = {}
         self.on_wire: dict[str, float] = {}
@@ -155,6 +155,14 @@ class Resolver:
 
     # -- answering ---------------------------------------------------------
 
+    def _note_error(self) -> None:
+        """A query reached a bug, not just a closed socket. Count it and carry on:
+        one malformed packet must never stop a listener and take DNS down for the
+        whole network. decode() and the parsers already return instead of raising,
+        so this is a backstop for anything they miss now or after a change."""
+        with self._lock:
+            self.errors += 1
+
     def _datagrams(self, server) -> None:
         while not self._closed:
             try:
@@ -166,14 +174,16 @@ class Resolver:
                     return
                 time.sleep(0.05)
                 continue
-            if not self._accept(client[0], data):
-                continue
-            if not self._waiting.acquire(blocking=False):
-                continue  # overloaded: the device asks again by itself
             try:
+                if not self._accept(client[0], data):
+                    continue
+                if not self._waiting.acquire(blocking=False):
+                    continue  # overloaded: the device asks again by itself
                 self._pool.submit(self._reply, server, client, data)
             except RuntimeError:
-                return
+                return  # the pool is shutting down
+            except Exception:
+                self._note_error()  # a bad query must not stop the listener
 
     def _reply(self, server, client, data) -> None:
         try:
@@ -181,6 +191,8 @@ class Resolver:
             self._tell(client[0], data)
         except OSError:
             pass
+        except Exception:
+            self._note_error()
         finally:
             self._waiting.release()
 
@@ -212,6 +224,8 @@ class Resolver:
                     self._tell(client, data)
         except OSError:
             pass
+        except Exception:
+            self._note_error()
         finally:
             self._links.release()
 

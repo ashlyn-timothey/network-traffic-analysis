@@ -15,7 +15,7 @@ explained as a story instead of a pile of alerts.**
 
 That's one incident, joined from six separate detections across three machines.
 
-[Quick start](#quick-start) · [Usage](#usage) · [Linux](#running-on-linux) · [Features](#features) · [Detections](#detections) · [DNS mode](#dns-mode) · [Privacy](#privacy) · [Scope & limitations](#scope-and-limitations) · [Development](#development)
+[Quick start](#quick-start) · [Usage](#usage) · [Linux](#running-on-linux) · [Features](#features) · [Detections](#detections) · [DNS mode](#dns-mode) · [Privacy](#privacy) · [Scope & limitations](#scope-and-limitations) · [What's in this repo](#whats-in-this-repo) · [Development](#development)
 
 ## Quick start
 
@@ -109,8 +109,10 @@ network, for example `sudo ufw allow from 192.168.0.0/16 to any port 53`.
   known devices is kept, in `~/.airwire` (turn it off with `--no-memory`). Passwords are
   detected but never stored, and evidence is cut down to packet headers, plus the
   contents of DNS lookups and Wi-Fi management frames.
-- **It has no dependencies.** It's all Python's standard library, including the packet
-  capture. The interface is one HTML file with no external requests.
+- **Airwire has no dependencies.** The `airwire` package is all Python's standard
+  library, including the packet capture, and the interface is one HTML file with no
+  external requests. (The optional Streamlit workspace in this repo is separate — see
+  [What's in this repo](#whats-in-this-repo).)
 
 ![The overview: three problems, the worst one first, with the path the attack took](docs/images/overview.png)
 
@@ -201,12 +203,44 @@ enterprise-scale monitoring use [Zeek](https://zeek.org) or
 [Suricata](https://suricata.io). For dedicated wireless surveys use
 [Kismet](https://www.kismetwireless.net).
 
+## What's in this repo
+
+This repository holds two separate projects. **Airwire is the main one and the subject of
+this README.** The other is older and optional.
+
+- **Airwire** (`airwire/`) — the dependency-free live threat detector. It needs nothing but
+  Python 3.10+; every "no dependencies / standard library only" claim above is about this
+  package. Installing or running Airwire pulls in no third-party code.
+- **Investigation workspace** (`app.py` + `network_traffic_analysis/`) — a separate,
+  optional [Streamlit dashboard](docs/investigation-workspace.md) for saving captures as
+  investigations with analyst notes and PDF reports. It is **the only part of the repo with
+  third-party dependencies**, listed in its own [`requirements.txt`](requirements.txt)
+  (Streamlit, ReportLab). It has its own, simpler detection rules and does not share code
+  with Airwire. You never need it to use Airwire.
+
+### Project layout
+
+| Path | What it is |
+|---|---|
+| `airwire/` | Airwire: the dependency-free detector and its local interface (`ui.html`) |
+| `app.py`, `network_traffic_analysis/`, `.streamlit/` | The optional Streamlit investigation workspace |
+| `requirements.txt` | Dependencies for the Streamlit workspace **only** — Airwire needs none |
+| `requirements-dev.txt` | Test dependencies (pytest, plus the workspace's packages for its tests) |
+| `tests/` | Tests for both projects (`test_airwire_*` cover Airwire) |
+| `tools/` | Offline helpers: detection evaluation, PCAP fixtures and summaries |
+| `cases/` | [Case-study exercises](cases/) |
+| `docs/` | Longer docs, including the [investigation workspace](docs/investigation-workspace.md) and [detection evaluation](docs/detection-evaluation.md) |
+
 ## Development
 
 ```sh
 pip install -r requirements-dev.txt
 python -m pytest -q
 ```
+
+`requirements-dev.txt` installs pytest plus the Streamlit workspace's packages, so the full
+test suite can run. Airwire's own tests (`tests/test_airwire_*`) and the `airwire` package
+import nothing beyond the standard library.
 
 | Module | Job |
 |---|---|
@@ -223,10 +257,6 @@ python -m pytest -q
 
 Good first contributions are a new detector with a test for what must stay quiet, or a
 false alarm you hit on a real network.
-
-This repository also contains the [investigation workspace](docs/investigation-workspace.md),
-a Streamlit dashboard with analyst notes and PDF reports, and a set of
-[case-study exercises](cases/).
 
 ## License
 
