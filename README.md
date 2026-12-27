@@ -15,7 +15,7 @@ explained as a story instead of a pile of alerts.**
 
 That's one incident, joined from six separate detections across three machines.
 
-[Quick start](#quick-start) · [Usage](#usage) · [Features](#features) · [Detections](#detections) · [DNS mode](#dns-mode) · [Privacy](#privacy) · [Scope & limitations](#scope-and-limitations) · [Development](#development)
+[Quick start](#quick-start) · [Usage](#usage) · [Linux](#running-on-linux) · [Features](#features) · [Detections](#detections) · [DNS mode](#dns-mode) · [Privacy](#privacy) · [Scope & limitations](#scope-and-limitations) · [Development](#development)
 
 ## Quick start
 
@@ -41,6 +41,39 @@ airwire devices --find                # every device: name, IP, type, maker, ser
 `live` needs [Npcap](https://npcap.com) on Windows, or libpcap with `sudo` on Linux and
 macOS. Only watch networks you own or have permission to monitor.
 
+## Running on Linux
+
+Airwire is pure Python with no dependencies, so there is nothing to build. Clone it and
+run the demo, which needs no privileges and no packet driver:
+
+```sh
+git clone https://github.com/ashlyn-timothey/network-traffic-analysis
+cd network-traffic-analysis
+python3 -m airwire demo
+```
+
+Watching a live network needs **root** (for raw capture) and **libpcap**, which most
+distributions already ship:
+
+```sh
+sudo python3 -m airwire live --find
+```
+
+If Airwire reports that libpcap is missing, install it with your package manager:
+`sudo apt install libpcap0.8` (Debian/Ubuntu), `sudo dnf install libpcap` (Fedora) or
+`sudo pacman -S libpcap` (Arch). No virtualenv or `pip install` is needed, because there
+are no third-party packages — the system `python3` is enough.
+
+DNS mode and the ad blocker also need root, because port 53 is privileged:
+
+```sh
+sudo python3 -m airwire live --dns --block-ads
+```
+
+Pick an interface with `-i` (for example `-i wlan0`), then open the interface at
+http://127.0.0.1:8477. To let other devices reach DNS mode, allow port 53 from your own
+network, for example `sudo ufw allow from 192.168.0.0/16 to any port 53`.
+
 ## Features
 
 - **Anyone can read it.** The first screen says whether something is wrong, what happened
@@ -60,6 +93,10 @@ macOS. Only watch networks you own or have permission to monitor.
   much data moved. HTTPS hides the page, so full links appear only for unencrypted sites.
 - **It can include every device's websites.** Turn on DNS mode and point your phone, TV
   or whole network at this machine. [How it works](#dns-mode).
+- **It can block ads and trackers.** With DNS mode on, one switch answers known ad and
+  tracker domains with nowhere, so they never load, for every device that uses Airwire
+  for DNS. It ships with a built-in list and counts what it stopped, per device. Off
+  until you turn it on.
 - **You can rewind.** Drag the timeline or press Replay to see who was talking to whom at
   any moment.
 - **Every finding shows its reasoning.** You get the numbers behind it, the most likely
@@ -107,6 +144,10 @@ you want the whole network. On Linux and macOS it needs `sudo` for port 53.
 
 - **The machine must stay on.** Devices that use it can't open websites while it sleeps or
   Airwire is closed. Put their DNS back to automatic before you stop using it.
+- **You can block ads and trackers** from the Activity page once DNS mode is on, or start
+  with `airwire live --dns --block-ads`. Add a bigger hosts-format blocklist with
+  `--block-ads-list FILE`. Blocking is off until you ask for it, and it changes nothing
+  for devices that don't use Airwire for DNS.
 - **You get site names from now on**, not pages and not past history.
 - **Some lookups go around it:** VPNs, iCloud Private Relay, Android's Private DNS and
   browsers with secure DNS. Airwire doesn't try to block them.

@@ -6,19 +6,27 @@
 <title>Airwire</title>
 <style>
 :root {
-  color-scheme: light;
-  --bg: #f5f7f8; --panel: #fff; --sunk: #ebeff2; --line: #dde3e7;
-  --ink: #11181d; --dim: #55626c; --accent: #1b64be; --on-accent: #fff;
-  --local: #257de0; --edge: #a9b6bf;
-  --low: #6b7882; --medium: #fbb315; --high: #f18a59; --critical: #dc3c3d; --good: #0aac23;
-  --tint: 9%;
+  color-scheme: dark;
+  --bg: #0a0f15; --panel: #111923; --sunk: #1a2531; --line: #26333f;
+  --ink: #e8eef4; --dim: #8b9bab; --accent: #4aa6ff; --on-accent: #051426;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--panel));
+  --local: #4aa6ff; --edge: #45545f;
+  --low: #8697a4; --medium: #f5b63c; --high: #ff9d5c; --critical: #ff5a5f; --good: #36d06a;
+  --tint: 16%;
+  --shadow: 0 1px 2px rgba(0,0,0,.45), 0 16px 40px -22px rgba(0,0,0,.8);
+  --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 10px 30px -10px color-mix(in srgb, var(--accent) 55%, transparent);
 }
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    color-scheme: dark;
-    --bg: #0f1417; --panel: #181f24; --sunk: #232c32; --line: #2c373e;
-    --ink: #edf1f3; --dim: #9dabb4; --accent: #7db5f5; --on-accent: #0b1a2b;
-    --local: #338ced; --edge: #52616b; --low: #9dabb4; --tint: 15%;
+    color-scheme: light;
+    --bg: #f4f6f8; --panel: #ffffff; --sunk: #eceff2; --line: #dde3e8;
+    --ink: #10181f; --dim: #54626d; --accent: #1b64be; --on-accent: #ffffff;
+    --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--panel));
+    --local: #257de0; --edge: #a9b6bf;
+    --low: #6b7882; --medium: #d6880b; --high: #e2713f; --critical: #d33a3b; --good: #0a9a20;
+    --tint: 8%;
+    --shadow: 0 1px 2px rgba(16,37,55,.05), 0 12px 28px -20px rgba(16,37,55,.28);
+    --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent), 0 8px 22px -12px color-mix(in srgb, var(--accent) 34%, transparent);
   }
 }
 * { box-sizing: border-box }
@@ -173,13 +181,24 @@ ul.plain { max-width: 70ch; padding-left: 20px } ul.plain li { margin: 6px 0 }
 .stat span { font-size: 14px; color: var(--dim) }
 .card { transition: box-shadow .18s ease, transform .18s ease, border-color .18s ease }
 .card.problem:hover, .card.finder:hover { box-shadow: 0 8px 22px -12px #0004; transform: translateY(-1px) }
-.status .badge { box-shadow: 0 10px 26px -14px var(--c) }
-.button { transition: background .14s ease, filter .14s ease, transform .07s ease }
+.button { transition: background .14s ease, filter .14s ease, transform .07s ease, box-shadow .14s ease }
 .button:active { transform: translateY(1px) }
 nav a, .switch button, .table tbody tr { transition: background .13s ease, color .13s ease }
 @keyframes slide { 0% { transform: translateX(-120%) } 100% { transform: translateX(360%) } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
-@media (prefers-color-scheme: light) { .card:not(.problem) { box-shadow: 0 1px 2px #0b253708 } }
+
+/* dark security console */
+.brand { display: flex; align-items: center; gap: 9px }
+.brand::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); flex: none }
+nav a[aria-current] { position: relative; background: var(--accent-soft); color: var(--ink) }
+nav a[aria-current]::before { content: ""; position: absolute; left: 1px; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent) }
+nav a[aria-current] svg.i { color: var(--accent) }
+.card { box-shadow: var(--shadow) }
+.button.main { box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent), 0 6px 18px -8px color-mix(in srgb, var(--accent) 65%, transparent) }
+.button.main:hover { box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent), 0 10px 26px -8px color-mix(in srgb, var(--accent) 78%, transparent) }
+.pill.live::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 26%, transparent), 0 0 10px var(--good) }
+.status .badge { box-shadow: 0 12px 30px -10px var(--c), 0 0 0 1px color-mix(in srgb, var(--c) 32%, transparent) }
+.stat b, .row .end, ol.events time, .mono, .count, .table td { font-variant-numeric: tabular-nums }
 @media (prefers-reduced-motion: reduce) { .scan i { animation: none; width: 100% } * { animation-duration: .001ms !important } }
 .details { padding: 18px 22px }
 .details dl.facts { gap: 11px 28px }
@@ -251,6 +270,7 @@ nav a, .switch button, .table tbody tr { transition: background .13s ease, color
   <a href="#/map" data-icon="map">Map</a>
   <a href="#/devices" data-icon="devices">Devices</a>
   <a href="#/activity" data-icon="activity">Activity</a>
+  <a href="#/adblock" data-icon="shield" hidden>Ad blocker</a>
   <a href="#/wifi" data-icon="wifi">Wi-Fi</a>
   <a href="#/help" data-icon="help" class="push">Help</a>
 </nav>
@@ -494,6 +514,13 @@ async function startDns() {
   S.meta.dns.state = "starting"; render(true);
   try { await fetch("/api/dns", { method: "POST" }); } catch { S.meta.dns.state = "off"; render(true); }
 }
+async function setAdblock(on) {
+  if (S.meta.dns) { S.meta.dns.adblock = on; render(true); }
+  try {
+    await fetch("/api/adblock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) });
+    show(await (await fetch("/api/state")).json());
+  } catch { if (S.meta.dns) { S.meta.dns.adblock = !on; render(true); } }
+}
 function copyable(text) {
   const button = el("button", { className: "button", on: { click: async () => { try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Select and copy it"; } } } }, "Copy");
   return el("div", { className: "copy" }, el("code", {}, text), button);
@@ -515,6 +542,13 @@ function everyone() {
   return [back, el("div", {}, head, el("p", { className: "lead" }, d.clients.length ? `Working. ${plural(d.clients.length, "other device")} ${d.clients.length === 1 ? "uses" : "use"} Airwire for DNS.` : "DNS mode is on. Now point a device at this computer.")),
     d.trouble && el("p", { className: "note" }, `Your router (${d.upstream}) didn't answer the last question. If websites stop opening, put your devices back to automatic DNS.`),
     d.blocked.length > 0 && el("p", { className: "note" }, `${d.blocked.map(deviceName).join(", ")} asked this computer, but a firewall blocked the question. ${d.windows ? "Do step 1 below." : "Allow incoming port 53 from your local network."}`),
+    el("section", { className: "section" }, el("h2", {}, "Ads and trackers"),
+      el("div", { className: "card finder" },
+        el("div", {}, el("h3", {}, d.adblock ? "Ad blocking is on" : "Block ads and trackers"),
+          el("p", {}, d.adblock
+            ? `${d.ads_blocked || 0} ad and tracker ${d.ads_blocked === 1 ? "request" : "requests"} answered with nowhere so far. Manage it on the Ad blocker page.`
+            : "Stop ads and trackers from loading, for every device that uses Airwire for DNS. Set it up on the Ad blocker page.")),
+        el("a", { className: "button", href: "#/adblock" }, icon("shield"), "Open Ad blocker"))),
     d.clients.length > 0 && el("section", { className: "section" }, el("h2", {}, "Devices using it"), el("div", { className: "card list" }, d.clients.map(id => byId.get(id)).filter(Boolean).map(deviceRow))),
     el("section", { className: "section" }, el("h2", {}, "Set it up"), el("ol", { className: "todo card setup" },
       step("Let your devices through the firewall", d.windows ? [el("p", {}, "Open PowerShell as administrator and run this once. It accepts DNS questions from your own network only."), copyable(FIREWALL)] : el("p", {}, "If this computer has a firewall, allow incoming port 53 (UDP and TCP) from your local network.")),
@@ -522,6 +556,31 @@ function everyone() {
       step("Then the whole network, if you want", el("p", {}, `In your router, first reserve ${v4} for this computer so it never changes. Then enter it as the only DNS server in the DHCP settings.`), v6.length > 0 && [el("p", {}, "If your router has a separate IPv6 DNS setting, enter this one there. Otherwise many devices go around Airwire."), copyable(v6[0])], el("p", {}, "Devices switch over when they reconnect to the Wi-Fi.")),
       step("To undo it", el("p", {}, "Set DNS back to automatic on the phone or in the router. Do this before you stop using Airwire.")))),
     know];
+}
+function adblock() {
+  const d = S.meta.dns, head = el("h1", {}, "Ad blocker");
+  if (!d || standalone) return [head, el("p", { className: "lead" }, "Ad blocking works while Airwire watches a live network with DNS mode on. Start it with: airwire live --dns --block-ads")];
+  if (d.state !== "on") return [el("div", {}, head, el("p", { className: "lead" }, "Ad blocking rides on DNS mode: when your devices ask Airwire for addresses, it answers known ad and tracker domains with nowhere. Turn on DNS mode first.")),
+    el("div", { className: "card finder" }, el("div", {}, el("h3", {}, "DNS mode is off"), el("p", {}, "Point your devices at this computer for DNS, then come back here.")),
+      el("a", { className: "button main", href: "#/everyone" }, "Set up DNS mode"))];
+  const rows = Object.entries(d.by_device || {}).sort((a, b) => b[1] - a[1]), total = d.ads_blocked || 0;
+  return [el("div", {}, head, el("p", { className: "lead" }, d.adblock ? "On. Known ad and tracker domains are answered with nowhere for every device that uses Airwire for DNS." : "Off. Turn it on to stop ads and trackers for every device that uses Airwire for DNS.")),
+    el("div", { className: "card finder ask", css: { "--c": d.adblock ? "var(--good)" : "var(--accent)" } },
+      el("div", {}, el("h3", {}, d.adblock ? "Blocking is on" : "Blocking is off"),
+        el("p", {}, d.adblock ? "Ad and tracker domains never resolve for your devices. Nothing else changes." : "Nothing is blocked yet. This never affects devices that don't use Airwire for DNS.")),
+      el("button", { className: d.adblock ? "button" : "button main", on: { click: () => setAdblock(!d.adblock) } }, d.adblock ? "Turn off" : "Turn on")),
+    el("div", { className: "card summary" },
+      el("div", { className: "stat" }, el("b", {}, String(total)), el("span", {}, total === 1 ? "request blocked" : "requests blocked")),
+      el("div", { className: "stat" }, el("b", {}, String(d.clients.length)), el("span", {}, d.clients.length === 1 ? "device using Airwire" : "devices using Airwire")),
+      el("div", { className: "stat" }, el("b", {}, String(d.list_size || 0)), el("span", {}, "domains on the list"))),
+    rows.length > 0 && el("section", { className: "section" }, el("h2", {}, "Blocked per device"),
+      el("div", { className: "card list" }, rows.map(([id, n]) => el("a", { className: "row", href: link("device", id) }, tile(id),
+        el("div", {}, el("b", {}, deviceName(id))), el("div", { className: "end" }, `${n} blocked`))))),
+    el("section", { className: "section" }, el("h2", {}, "What it does"), el("div", { className: "card notes" },
+      [["Blocks ads and trackers", "A built-in list of common ad networks, trackers and analytics. Add a bigger hosts-format list with --block-ads-list."],
+       ["Leaves your logins alone", "Sign-in domains are kept off the list, so \u201clog in with\u201d buttons keep working."],
+       ["Only your own devices", "Nothing changes for a device unless it uses Airwire as its DNS server."]].map(([t, b]) =>
+        el("div", { className: "note-item" }, el("span", { className: "dot", css: { "--c": "var(--good)" } }), el("div", {}, el("b", {}, t), el("p", {}, b))))))];
 }
 
 /* ---------- known devices ---------- */
@@ -647,6 +706,7 @@ function device(id) {
     ["Maker", makerOf(n) || (n.vendor === "Private address" ? "Hidden. Phones and laptops do this for privacy." : null)], ["Model", about.model],
     ["Services", ports.map(([p, name]) => `${name} (port ${p})` + (about.banners && about.banners[p] ? ` — ${about.banners[p]}` : "")).join(", ") || (about.checked ? "None found" : null)],
     ["Features", (about.features || []).join(", ")], ["Response time", about.ms == null ? null : about.ms < 1 ? "Under 1 ms" : about.ms + " ms"],
+    ["Ads and trackers blocked", S.meta.dns?.by_device?.[id] || null],
     ["First seen", clock(n.first)], ["Last seen", clock(n.last)]];
   const deep = [["Services seen in traffic", n.serves.join(", ")], ["TLS fingerprints (JA4)", n.ja4.join(", ")]].filter(f => f[1]);
   const table = rows => el("dl", { className: "facts" }, rows.filter(f => f[1]).map(([k, v, mono]) => [el("dt", {}, k), el("dd", { className: mono ? "mono" : "" }, v)]));
@@ -716,7 +776,7 @@ function help() {
 }
 
 /* ---------- drawing pages ---------- */
-const PAGES = { "": overview, problem, devices, device, activity, everyone, wifi, help };
+const PAGES = { "": overview, problem, devices, device, activity, everyone, adblock, wifi, help };
 function render(force) {
   if (!S) return;
   const [name, arg] = route, onMap = name === "map";
@@ -724,6 +784,7 @@ function render(force) {
   const count = real().filter(i => SEV.indexOf(i.severity) > 1).length;
   for (const a of document.querySelectorAll("nav a")) {
     const target = a.getAttribute("href").slice(2);
+    if (target === "adblock") a.hidden = !S.meta.dns;
     const here = target === name || (target === "" && (name === "problem" || !(name in PAGES) && !onMap)) || (target === "devices" && name === "device") || (target === "activity" && name === "everyone");
     here ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
     if (!target) { a.querySelector(".count")?.remove(); if (count) a.append(el("span", { className: "count", title: "Problems needing attention" }, String(count))); }
@@ -731,7 +792,7 @@ function render(force) {
   if (onMap) return;
   // Rebuild only when something shown has changed, so reading isn't interrupted.
   const coarse = n => [n.id, n.label, n.kind, n.about.checked, (n.about.notes || []).length, n.ips.length, n.known, Math.round(Math.log(1 + n.up + n.down) * 3)];
-  const key = JSON.stringify([route, side, query, S.incidents, S.alerts.length, S.meta.warnings, S.meta.dropped > 0, S.meta.finished, S.meta.search, S.meta.dns && { ...S.meta.dns, asked: 0 }, ['activity', 'device'].includes(name) && A && A.stamp,
+  const key = JSON.stringify([route, side, query, S.incidents, S.alerts.length, S.meta.warnings, S.meta.dropped > 0, S.meta.finished, S.meta.search, S.meta.dns && { ...S.meta.dns, asked: 0, ads_blocked: 0, by_device: 0 }, ['activity', 'device'].includes(name) && A && A.stamp,
     name === "wifi" ? S.aps.map(a => [a.bssid, a.ssid, a.security, Math.round((a.signal ?? 0) / 8)]) : S.nodes.map(coarse)]);
   if (key === lastKey && !force) return;
   if (!force && document.activeElement?.id === "rename") return;  // someone is typing a name
