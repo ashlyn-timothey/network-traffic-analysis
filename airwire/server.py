@@ -99,6 +99,19 @@ class Handler(BaseHTTPRequestHandler):
             self._send(202 if engine.finder() else 409, b"{}", "application/json")
         elif path == "/api/dns" and engine.start_dns:
             self._send(202 if engine.start_dns() else 409, b"{}", "application/json")
+        elif path == "/api/adblock" and engine.start_dns:
+            try:
+                size = int(self.headers.get("Content-Length", ""))
+                if not 0 < size <= 100:
+                    raise ValueError
+                on = json.loads(self.rfile.read(size))["on"]
+                if not isinstance(on, bool):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError):
+                self._send(400, b"bad request", "text/plain")
+                return
+            engine.set_adblock(on)
+            self._send(200, b"{}", "application/json")
         elif path == "/api/device" and engine.known:
             try:
                 size = int(self.headers.get("Content-Length", ""))

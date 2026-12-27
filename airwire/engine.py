@@ -144,6 +144,7 @@ class Engine:
         self.start_dns = None  # set in live mode, where devices can use this machine
         self.resolver = None
         self.dns_state = {"state": "off", "error": None}
+        self.block_ads = False  # DNS mode answers ad and tracker domains with nowhere
 
     # -- identity ----------------------------------------------------------
 
@@ -745,22 +746,40 @@ class Engine:
                 self.activity.saw(node, name, ts, "lookup")
             self.revision += 1
 
+    def set_adblock(self, on) -> bool:
+        """Turn ad and tracker blocking on or off, now and for the next DNS start."""
+        with self.lock:
+            self.block_ads = bool(on)
+            if self.resolver is not None:
+                self.resolver.block_ads = self.block_ads
+            self.revision += 1
+        return self.block_ads
+
     def _dns_report(self, group) -> dict | None:
         if self.start_dns is None:
             return None
         report = {**self.dns_state, "addresses": [], "upstream": None, "asked": 0,
                   "trouble": False, "clients": [], "blocked": [],
-                  "windows": sys.platform == "win32"}
+                  "adblock": self.block_ads, "ads_blocked": 0, "by_device": {},
+                  "list_size": 0, "windows": sys.platform == "win32"}
         if resolver := self.resolver:
             def nodes(ips):
                 return sorted({group.get(self.ip_node[ip], self.ip_node[ip])
                                for ip in ips if ip in self.ip_node
                                and ip not in self.own})
 
+            by_device: dict[str, int] = {}
+            for ip, count in resolver.filtered_by.items():
+                if ip in self.ip_node and ip not in self.own:
+                    key = group.get(self.ip_node[ip], self.ip_node[ip])
+                    by_device[key] = by_device.get(key, 0) + count
             report |= {"addresses": resolver.addresses, "upstream": resolver.upstream,
                        "asked": resolver.asked, "trouble": resolver.trouble,
                        "clients": nodes(list(resolver.served)),
-                       "blocked": nodes(resolver.blocked())}
+                       "blocked": nodes(resolver.blocked()),
+                       "adblock": resolver.block_ads,
+                       "ads_blocked": resolver.filtered, "by_device": by_device,
+                       "list_size": len(resolver.blocklist) if resolver.blocklist else 0}
         return report
 
     # -- known devices -----------------------------------------------------

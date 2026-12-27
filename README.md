@@ -60,6 +60,10 @@ macOS. Only watch networks you own or have permission to monitor.
   much data moved. HTTPS hides the page, so full links appear only for unencrypted sites.
 - **It can include every device's websites.** Turn on DNS mode and point your phone, TV
   or whole network at this machine. [How it works](#dns-mode).
+- **It can block ads and trackers.** With DNS mode on, one switch answers known ad and
+  tracker domains with nowhere, so they never load, for every device that uses Airwire
+  for DNS. It ships with a built-in list and counts what it stopped, per device. Off
+  until you turn it on.
 - **You can rewind.** Drag the timeline or press Replay to see who was talking to whom at
   any moment.
 - **Every finding shows its reasoning.** You get the numbers behind it, the most likely
@@ -107,6 +111,10 @@ you want the whole network. On Linux and macOS it needs `sudo` for port 53.
 
 - **The machine must stay on.** Devices that use it can't open websites while it sleeps or
   Airwire is closed. Put their DNS back to automatic before you stop using it.
+- **You can block ads and trackers** from the Activity page once DNS mode is on, or start
+  with `airwire live --dns --block-ads`. Add a bigger hosts-format blocklist with
+  `--block-ads-list FILE`. Blocking is off until you ask for it, and it changes nothing
+  for devices that don't use Airwire for DNS.
 - **You get site names from now on**, not pages and not past history.
 - **Some lookups go around it:** VPNs, iCloud Private Relay, Android's Private DNS and
   browsers with secure DNS. Airwire doesn't try to block them.

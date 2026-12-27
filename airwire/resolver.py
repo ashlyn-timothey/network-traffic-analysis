@@ -2,8 +2,10 @@
 
 A switch or Wi-Fi router hides other devices' traffic, but a device that uses this
 machine as its DNS server tells it every site name it's about to contact. Questions go
-to your router unchanged and its answers come back unchanged. Nothing is blocked,
-altered or cached, and nobody outside your network gets an answer.
+to your router unchanged and its answers come back unchanged. Nothing is cached, and
+nobody outside your network gets an answer. Nothing is blocked either, unless you turn
+on ad and tracker blocking, which answers those domains with nowhere instead of asking
+the router.
 """
 
 import errno
@@ -54,6 +56,22 @@ def _failure(question: bytes, code: int) -> bytes:
             + question[12:_question_end(question)])
 
 
+def _sinkhole(question: bytes) -> bytes:
+    """A reply that sends a blocked name nowhere: 0.0.0.0, :: or an empty answer."""
+    end = _question_end(question)
+    qtype = question[end - 4:end - 2]
+    flags = 0x8080 | (question[2] & 1) << 8
+    body = question[12:end]
+    if qtype == b"\0\1":          # A: point it at 0.0.0.0
+        rdata = bytes(4)
+    elif qtype == b"\0\x1c":      # AAAA: point it at ::
+        rdata = bytes(16)
+    else:                         # anything else: a valid "no such record" reply
+        return question[:2] + struct.pack("!5H", flags, 1, 0, 0, 0) + body
+    record = b"\xc0\x0c" + qtype + b"\0\1" + struct.pack("!IH", 60, len(rdata)) + rdata
+    return question[:2] + struct.pack("!5H", flags, 1, 1, 0, 0) + body + record
+
+
 def _read(link, size) -> bytes:
     data = b""
     while len(data) < size:
@@ -67,10 +85,14 @@ def _read(link, size) -> bytes:
 class Resolver:
     def __init__(self, addresses, upstream: str, is_local: Callable[[str], bool],
                  heard: Callable[[str, str, int, float], None], port=53,
-                 upstream_port=53):
+                 upstream_port=53, blocklist=None, block_ads=False):
         self.upstream, self.port, self.upstream_port = upstream, port, upstream_port
         self.wanted, self.addresses = list(addresses), []
         self.is_local, self.heard = is_local, heard
+        self.blocklist = blocklist      # a adblock.Blocklist, or None
+        self.block_ads = block_ads      # whether to act on it (toggled at runtime)
+        self.filtered = 0               # ad/tracker questions answered with nowhere
+        self.filtered_by: dict[str, int] = {}  # per client address
         self.asked = self.failed = 0
         self.trouble = False  # the router didn't answer the latest question
         self.served: dict[str, float] = {}
@@ -205,6 +227,13 @@ class Resolver:
                 self.served[client] = time.time()
         if client == self.upstream:
             return _failure(data, 5)  # the router asks us what we'd ask it: a loop
+        if self.block_ads and self.blocklist is not None:
+            message = apps.parse_dns(data)
+            if message is not None and self.blocklist.blocks(message.name):
+                with self._lock:
+                    self.filtered += 1
+                    self.filtered_by[client] = self.filtered_by.get(client, 0) + 1
+                return _sinkhole(data)
         reply = self.forward(data, stream)
         with self._lock:
             self.trouble = reply is None

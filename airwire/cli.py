@@ -74,6 +74,10 @@ def _parser() -> argparse.ArgumentParser:
                       "each one that uses this machine show up")
     live.add_argument("--dns-upstream", type=_address, metavar="IP",
                       help="where to pass DNS questions on (default: your router)")
+    live.add_argument("--block-ads", action="store_true",
+                      help="in DNS mode, answer ad and tracker domains with nowhere")
+    live.add_argument("--block-ads-list", type=Path, metavar="FILE",
+                      help="add a hosts-format blocklist to the built-in one")
     live.add_argument("--no-memory", action="store_true",
                       help="don't remember devices or point out new ones")
     live.add_argument("--no-wifi-scan", action="store_true",
@@ -213,7 +217,20 @@ def _live(args) -> int:
     engine = _engine(args, source=interface.description,
                      mode="monitor" if args.monitor else "live")
     engine.add_own(interface.addresses)
+    engine.block_ads = args.block_ads
     stop = threading.Event()
+
+    def ad_blocklist():
+        from .adblock import Blocklist
+
+        block = Blocklist()
+        if args.block_ads_list:
+            from . import adblock
+            try:
+                block.add(adblock.load_file(args.block_ads_list))
+            except OSError as exc:
+                print(f"Couldn't read {args.block_ads_list}: {exc}", file=sys.stderr)
+        return block
 
     networks = [ipaddress.ip_network(f"{a}/24", strict=False)
                 for a in interface.addresses if ":" not in a]
@@ -291,7 +308,8 @@ def _live(args) -> int:
                 extra = []
             resolver = Resolver([private, *extra], upstream,
                                 lambda ip: on_link(ip, engine.own),
-                                engine.heard_question)
+                                engine.heard_question,
+                                blocklist=ad_blocklist(), block_ads=engine.block_ads)
             resolver.check()
             resolver.start()
             state = {"state": "on", "error": None}
