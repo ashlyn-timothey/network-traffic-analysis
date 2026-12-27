@@ -15,7 +15,9 @@ explained as a story instead of a pile of alerts.**
 
 That's one incident, joined from six separate detections across three machines.
 
-## Try it in ten seconds
+[Quick start](#quick-start) · [Usage](#usage) · [Features](#features) · [Detections](#detections) · [DNS mode](#dns-mode) · [Privacy](#privacy) · [Scope & limitations](#scope-and-limitations) · [Development](#development)
+
+## Quick start
 
 You need Python 3.10 or later. The demo needs no admin rights, no packet driver and no
 network. It plays a simulated break-in on a fictional home network.
@@ -25,7 +27,7 @@ pip install git+https://github.com/ashlyn-timothey/network-traffic-analysis
 airwire demo
 ```
 
-## Then point it at something real
+## Usage
 
 ```sh
 airwire live                          # watch your network
@@ -39,7 +41,7 @@ airwire devices --find                # every device: name, IP, type, maker, ser
 `live` needs [Npcap](https://npcap.com) on Windows, or libpcap with `sudo` on Linux and
 macOS. Only watch networks you own or have permission to monitor.
 
-## What makes it different
+## Features
 
 - **Anyone can read it.** The first screen says whether something is wrong, what happened
   and what to do first, in plain language. Technical detail is one click away.
@@ -75,7 +77,7 @@ macOS. Only watch networks you own or have permission to monitor.
 
 ![The overview: three problems, the worst one first, with the path the attack took](docs/images/overview.png)
 
-## What it detects
+## Detections
 
 | Stage | Detections |
 |---|---|
@@ -131,7 +133,7 @@ repository gets the code and a made-up demo network, and their data stays with t
   before. `--dns-upstream` sends them to a server you choose instead.
 - To forget everything, stop Airwire and delete the `.airwire` folder.
 
-## What it can and can't see
+## Scope and limitations
 
 Read this before you rely on it.
 
