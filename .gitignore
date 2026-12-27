@@ -26,4 +26,12 @@ venv/
 build/
 dist/
 *.egg-info/
-airwire-report.html
+
+# What Airwire saves about a real network. It belongs on your computer only.
+.airwire/
+devices.json
+airwire-*.html
+airwire-*.csv
+airwire-*.pcap
+airwire-*.pcapng
+devices*.csv

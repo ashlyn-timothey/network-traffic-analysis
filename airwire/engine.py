@@ -5,15 +5,17 @@ last year and the simulated demo all take exactly the same path.
 """
 
 import ipaddress
+import sys
 import threading
 from collections import Counter, OrderedDict
 from functools import lru_cache
 
 from . import __version__, apps
+from .activity import Activity
 from .air import Air
 from .decode import ACK, FIN, RST, SUPPORTED_LINKS, SYN, decode
 from .detectors import Detectors, evidence
-from .names import base_domain, guess_kind, service_name, vendor
+from .names import base_domain, clean, device_name, guess_kind, service_name, vendor
 from .pcapio import Frame
 from .story import build_incidents, render_alert
 
@@ -37,9 +39,13 @@ def _scope(ip: str) -> str:
     return "global"
 
 
+_GENERIC = {"mac", "iphone", "ipad", "macbook", "imac", "pc", "phone", "tablet",
+            "computer", "laptop", "watch"}
+
+
 class Node:
     __slots__ = ("id", "local", "ips", "mac", "names", "kind", "first", "last", "up",
-                 "down", "serves", "ja4", "hints")
+                 "down", "serves", "ja4", "hints", "about")
 
     def __init__(self, id_, local, ts):
         self.id, self.local = id_, local
@@ -52,13 +58,20 @@ class Node:
         self.serves: set[str] = set()
         self.ja4: set[str] = set()
         self.hints: set[str] = set()
+        self.about: dict = {}  # what the device said when asked
 
     @property
     def name(self) -> str | None:
-        for source in ("dhcp", "mdns", "netbios", "tls", "http", "dns"):
-            if source in self.names:
-                return self.names[source]
-        return None
+        found = [self.names[source] for source in (
+            "mine", "given", "dhcp", "mdns", "netbios", "ssdp", "router", "tls", "http",
+            "dns") if source in self.names]
+        # "studio-laptop" says more than "Mac", so a bare product name is the last resort.
+        return next((n for n in found if n.lower() not in _GENERIC),
+                    found[0] if found else None)
+
+    @property
+    def other_names(self) -> list[str]:
+        return [n for n in dict.fromkeys(self.names.values()) if n != self.name][:5]
 
 
 class Flow:
@@ -99,6 +112,10 @@ class Engine:
         self.trusted = set(trusted)
         self.blocklist = {entry.lower().rstrip(".") for entry in blocklist}
         self.nodes: dict[str, Node] = {}
+        self.own: set[str] = set()
+        self.finding_until = 0.0
+        self.finder = None  # set in live mode, where looking for devices makes sense
+        self.search = {"state": "idle", "at": None, "found": 0, "error": None}
         self.ip_node: dict[str, str] = {}
         self.mac_node: dict[str, str] = {}
         self.router_macs: Counter = Counter()
@@ -121,6 +138,12 @@ class Engine:
         self._next_tick = 0.0
         self.detect = Detectors(self, sensitivity)
         self.air = Air(self.detect)
+        self.activity = Activity()
+        self.known = None  # set in live mode: devices seen on earlier days
+        self.network_id = None
+        self.start_dns = None  # set in live mode, where devices can use this machine
+        self.resolver = None
+        self.dns_state = {"state": "off", "error": None}
 
     # -- identity ----------------------------------------------------------
 
@@ -191,6 +214,8 @@ class Engine:
         old = self.nodes.pop(old_id)
         node.names = {**old.names, **node.names}
         node.hints |= old.hints
+        node.about = {**old.about, **node.about}
+        self.activity.moved(old_id, node.id)
         node.first = min(node.first, old.first)
         self.events = [(ts, kind, node.id if n == old_id else n)
                        for ts, kind, n in self.events
@@ -217,6 +242,12 @@ class Engine:
         node = self.nodes.get(self.ip_node.get(ip, ""))
         return bool(node and node.mac and self.router_macs[node.mac] >= 3)
 
+    def _is_router(self, node) -> bool:
+        return node.local and (
+            bool(self.gateways.intersection(node.ips))
+            or (node.mac is not None and node.mac not in self.spoofers
+                and self.router_macs[node.mac] >= 3))
+
     def is_trusted(self, node_id) -> bool:
         node = self.nodes.get(node_id)
         return bool(self.trusted and node and (
@@ -232,6 +263,13 @@ class Engine:
         if node is None:
             return node_id
         return node.name or (node.ips[0] if node.ips else node.mac)
+
+    def _description(self, node) -> str | None:
+        """'Amazon speaker' says more than an address, when nothing gave a name."""
+        maker, kind = vendor(node.mac), guess_kind(node, False)
+        if maker and kind and maker != "Private address":
+            return f"{maker} {'TV' if kind == 'tv' else kind}"
+        return None
 
     def service(self, port, proto):
         return service_name(port, proto)
@@ -346,9 +384,14 @@ class Engine:
             if p.proto == "UDP" and p.dport == 67:
                 self._udp(p, None, None)
             return
-        self.nodes[src].up += p.wire_len
-        if dst is not None:
-            self.nodes[dst].down += p.wire_len
+        # Our own device search would otherwise look like devices talking to each other.
+        asking = p.ts < self.finding_until and dst is not None and (
+            self.nodes[src].local and self.nodes[dst].local
+            and (self.is_finding(src, p.ts) or self.is_finding(dst, p.ts)))
+        if not asking:
+            self.nodes[src].up += p.wire_len
+            if dst is not None:
+                self.nodes[dst].down += p.wire_len
         flow = None
         if p.proto == "TCP" and p.sport is not None:
             flow = self._tcp(p, src, dst)
@@ -369,7 +412,7 @@ class Engine:
                     and flow.up + flow.down > 40_000):
                 flow.long = True
                 self.detect.long_session(flow, p)
-        if dst is not None and src != dst:
+        if dst is not None and src != dst and not asking:
             self._edge(p, src, dst, flow, index)
 
     def _edge(self, p, src, dst, flow, index) -> None:
@@ -404,9 +447,10 @@ class Engine:
             self._prefix(body[:8])
 
     def add_own(self, addresses) -> None:
-        """Learn the public IPv6 network this machine sits on."""
+        """Learn this machine's addresses, and the public IPv6 network it sits on."""
         for text in addresses:
             address = ipaddress.ip_address(text)
+            self.own.add(str(address))
             if address.version == 6:
                 self._prefix(address.packed[:8])
 
@@ -420,6 +464,27 @@ class Engine:
             if node.local and node.mac is None and mac not in self.mac_node:
                 node.mac = mac
                 self.mac_node[mac] = node_id
+
+    def is_finding(self, node_id, ts) -> bool:
+        """True for this machine's own device search, which isn't an attack."""
+        if ts >= self.finding_until or node_id is None:
+            return False
+        return bool(self.own.intersection(self.nodes[node_id].ips))
+
+    def add_found(self, devices, ts) -> None:
+        """Merge the answers from a device search."""
+        self.add_neighbours([(d.ip, d.mac) for d in devices if d.mac], ts)
+        for device in devices:
+            node_id = self.node_for(device.ip, None, ts)
+            if node_id is None or not self.nodes[node_id].local:
+                continue
+            node = self.nodes[node_id]
+            node.names.update(device.names)
+            node.hints |= set(list(device.hints)[:30])
+            node.about = {
+                "maker": device.maker, "model": device.model, "ms": device.ms,
+                "ports": [[port, device.ports[port]] for port in sorted(device.ports)],
+                "features": sorted(device.features), "checked": ts}
 
     def _prefix(self, prefix: bytes) -> None:
         if prefix[0] & 0xE0 == 0x20 and prefix not in self.prefixes:
@@ -499,7 +564,8 @@ class Engine:
         return flow
 
     def _name(self, node_id, source, name) -> None:
-        if node_id and name and len(name) <= 253:
+        if node_id and name and len(name) <= 253 and (
+                self.nodes[node_id].local is False or device_name(name)):
             self.nodes[node_id].names[source] = name
 
     def _inspect(self, flow, p) -> None:
@@ -532,6 +598,7 @@ class Engine:
             if host and flow.snode and not self.nodes[flow.snode].local:
                 self._name(flow.snode, "http", host)
                 self._check_name(host, flow.cnode, p)
+                self.activity.saw(flow.cnode, host, p.ts, "open", apps.http_path(data))
             login = "HTTP" if basic else None
         elif port in (21, 110) and data[:5].upper() == b"PASS ":
             login = "FTP" if port == 21 else "POP3"
@@ -560,6 +627,7 @@ class Engine:
         if hello.sni and flow.snode:
             self._name(flow.snode, "tls", hello.sni)
             self._check_name(hello.sni, flow.cnode, p)
+            self.activity.saw(flow.cnode, hello.sni, p.ts, "secure")
 
     def _udp(self, p, src, dst) -> None:
         ports = {p.sport, p.dport}
@@ -613,14 +681,23 @@ class Engine:
             return
         name = message.name.lower().rstrip(".")
         base = base_domain(name)
+        # Questions we pass on belong to the device that asked, not to this machine.
+        forwarded = self.resolver is not None and self.resolver.is_forwarding(p)
+        if not message.response and self.resolver:
+            if forwarded:
+                return
+            if p.dst in self.resolver.addresses and p.src not in self.own:
+                self.resolver.saw_on_wire(p.src, p.ts)
         if not message.response:
             if src:
                 self.detect.dns_query(src, name, base, p)
                 self._check_name(name, src, p)
+                if message.qtype in (1, 28, 65) and self.nodes[src].local:
+                    self.activity.saw(src, name, p.ts, "lookup")
             return
         if src:
             self.nodes[src].serves.add("DNS")
-        if message.rcode == 3 and dst and "." in name and not base.endswith("arpa"):
+        if message.rcode == 3 and dst and not forwarded and "." in name and not base.endswith("arpa"):
             self.detect.dns_missing(dst, base, p)
         for _, kind, value in message.answers:
             if kind in (1, 28) and self.scope(value) == "global":
@@ -649,13 +726,143 @@ class Engine:
                                  "high", "high", indicator=suffix)
                 return
 
+    # -- DNS mode ----------------------------------------------------------
+
+    def heard_question(self, client, name, qtype, ts) -> None:
+        """A device asked this machine for a site's address."""
+        with self.lock:
+            own = client in self.own or ipaddress.ip_address(client).is_loopback
+            if own:
+                node = next((self.ip_node[ip] for ip in sorted(self.own)
+                             if ip in self.ip_node), None)
+            else:
+                # The capture sees the question too, and knows which device sent it.
+                node = self.ip_node.get(client)
+            if node and qtype in (1, 28, 65):
+                self.activity.saw(node, name, ts, "lookup")
+            self.revision += 1
+
+    def _dns_report(self, group) -> dict | None:
+        if self.start_dns is None:
+            return None
+        report = {**self.dns_state, "addresses": [], "upstream": None, "asked": 0,
+                  "trouble": False, "clients": [], "blocked": [],
+                  "windows": sys.platform == "win32"}
+        if resolver := self.resolver:
+            def nodes(ips):
+                return sorted({group.get(self.ip_node[ip], self.ip_node[ip])
+                               for ip in ips if ip in self.ip_node
+                               and ip not in self.own})
+
+            report |= {"addresses": resolver.addresses, "upstream": resolver.upstream,
+                       "asked": resolver.asked, "trouble": resolver.trouble,
+                       "clients": nodes(list(resolver.served)),
+                       "blocked": nodes(resolver.blocked())}
+        return report
+
+    # -- known devices -----------------------------------------------------
+
+    def _network(self) -> str | None:
+        """Name this network after its router, so a café isn't confused with home."""
+        if self.network_id is None:
+            for node in self.nodes.values():
+                if node.mac and self._is_router(node) and any(
+                        "." in ip for ip in node.ips):
+                    self.network_id = node.mac
+                    break
+        return self.network_id
+
+    def check_known(self, now, learned=False) -> None:
+        """Compare what's here with earlier days. The first look only takes notes."""
+        with self.lock:
+            key = self._network() if self.known else None
+            if key is None:
+                return
+            network, changed = self.known.network(key), False
+            for node in list(self.nodes.values()):
+                if (not node.local or not node.mac or not node.ips
+                        or self.own.intersection(node.ips) or self._is_router(node)):
+                    continue
+                entry = network["devices"].get(node.mac)
+                if entry is None:
+                    if len(network["devices"]) >= 1000:
+                        break
+                    # Everything present on the first day counts as expected.
+                    entry = network["devices"][node.mac] = {
+                        "name": None, "mine": not network["learned"], "first": now,
+                        "last": now}
+                    changed = True
+                if entry["name"]:
+                    node.names["mine"] = entry["name"]
+                if node.last - entry["last"] > 600:
+                    entry["last"], changed = node.last, True
+                if not entry["mine"]:
+                    self.detect.fire("new_device", node.id, None, max(now, node.last), [],
+                                     "medium", "high", first=entry["first"], mac=node.mac)
+            if learned and not network["learned"]:
+                network["learned"] = changed = True
+            if changed:
+                self.known.save()
+                self.revision += 1
+
+    def recognise(self, mac, name=None, mine=None) -> bool:
+        """Record what the user says about a device."""
+        with self.lock:
+            key = self._network() if self.known else None
+            entry = self.known.network(key)["devices"].get(mac) if key else None
+            if entry is None:
+                return False
+            node = self.nodes.get(self.mac_node.get(mac, ""))
+            if name is not None:
+                entry["name"] = clean(name, 40) or None
+                if node and entry["name"]:
+                    node.names["mine"] = entry["name"]
+                elif node:
+                    node.names.pop("mine", None)
+            if mine is not None:
+                entry["mine"] = bool(mine)
+            self.known.save()
+            self.revision += 1
+            return True
+
+    def _known_entry(self, node) -> dict | None:
+        if not (self.known and self.network_id and node and node.mac):
+            return None
+        return self.known.network(self.network_id)["devices"].get(node.mac)
+
+    def activity_report(self) -> dict:
+        with self.lock:
+            group, traffic = self._group(), Counter()
+            for (a, b), edge in self.edges.items():
+                first, second = self.nodes.get(a), self.nodes.get(b)
+                if first is None or second is None or first.local == second.local:
+                    continue
+                device, site = (first, second) if first.local else (second, first)
+                if site.name:
+                    traffic[group[device.id], base_domain(site.name)] += edge.bytes
+            return self.activity.report(lambda n: group.get(n, n), traffic)
+
     # -- output ------------------------------------------------------------
 
     def _group(self) -> dict[str, str]:
-        """Fold external addresses that share a site name into one map entry."""
+        """Fold sites with several addresses, and a router's extra ones, into one entry."""
+        def plain(name):
+            return "".join(c for c in name.lower() if c.isalnum())
+
         groups, result = {}, {}
+        routers = [n for n in self.nodes.values() if n.mac and self._is_router(n)]
+        router = routers[0] if len(routers) == 1 else None
+        known = {plain(name) for name in router.names.values()} if router else set()
         for node in self.nodes.values():
-            if node.local or not node.name:
+            if (router and node.local and node.mac is None and node is not router
+                    and node.ips and all(":" in ip for ip in node.ips)
+                    and not self.own.intersection(node.ips)
+                    and (node.name and plain(node.name) in known
+                         # Routers take the first address of an IPv6 network.
+                         or any(ipaddress.ip_address(ip).packed[8:] == b"\0" * 7 + b"\1"
+                                for ip in node.ips))):
+                result[node.id] = router.id
+            elif node.local or not node.name:
                 result[node.id] = node.id
             else:
                 result[node.id] = groups.setdefault(base_domain(node.name), node.id)
@@ -675,8 +882,21 @@ class Engine:
     def _snapshot(self, max_local, max_remote) -> dict:
         group = self._group()
         labels = {}
+        routers = [n for n in self.nodes.values() if self._is_router(n)]
+        described = Counter()
+        for node in self.nodes.values():
+            if node.local and not node.name:
+                described[self._description(node)] += 1
         for node in self.nodes.values():
             label = self.label(node.id)
+            if node.local and not node.name:
+                words = self._description(node)
+                if words and described[words] == 1:
+                    label = words
+            if not node.name and len(routers) == 1 and node is routers[0]:
+                label = "your router"
+            if self.own.intersection(node.ips):
+                label = "this computer"
             if not node.local and node.name:
                 label = base_domain(node.name)
             labels[node.id] = label
@@ -687,7 +907,12 @@ class Engine:
         def grouped(node_id):
             return group.get(node_id, node_id)
 
-        alerts = [render_alert(a, label_of, grouped) for a in self.detect.alerts]
+        def settled(alert):
+            entry = self._known_entry(self.nodes.get(alert.actor))
+            return alert.type == "new_device" and entry is not None and entry["mine"]
+
+        alerts = [render_alert(a, label_of, grouped) for a in self.detect.alerts
+                  if not settled(a)]
         incidents = build_incidents(alerts, label_of)
         risk: dict[str, int] = {}
         weight = {"low": 5, "medium": 25, "high": 50, "critical": 80}
@@ -698,26 +923,34 @@ class Engine:
 
         merged: dict[str, dict] = {}
         involved = {a[k] for a in alerts for k in ("actor", "target")}
-        for node in self.nodes.values():
-            if (node.local and not node.up and not node.mac and node.down < 2000
+        # Start each entry from its main node, so that one supplies the name and type.
+        for node in sorted(self.nodes.values(), key=lambda n: group[n.id] != n.id):
+            if (node.local and not node.up and not node.mac and not node.about
+                    and node.down < 2000
                     and node.id not in involved):
                 continue  # an address somebody tried, not a device that exists
             entry = merged.get(group[node.id])
             if entry is None:
-                router = node.local and (
-                    bool(self.gateways.intersection(node.ips))
-                    or (node.mac not in self.spoofers and node.mac is not None
-                        and self.router_macs[node.mac] >= 3))
-                node.kind = guess_kind(node, router)
+                node.kind = guess_kind(node, self._is_router(node))
+                if node.kind is None and self.own.intersection(node.ips):
+                    node.kind = "computer"
                 entry = merged[group[node.id]] = {
                     "id": group[node.id], "label": labels[node.id], "local": node.local,
                     "ips": [], "mac": node.mac, "vendor": vendor(node.mac),
                     "kind": node.kind, "first": node.first, "last": node.last,
                     "up": 0, "down": 0, "serves": set(), "ja4": set(),
-                    "risk": risk.get(group[node.id], 0)}
+                    "risk": risk.get(group[node.id], 0), "about": {},
+                    "own": bool(self.own.intersection(node.ips)), "known": None}
+                if node.local:
+                    entry["aka"] = node.other_names
+                if remembered := self._known_entry(node):
+                    entry["known"] = {"name": remembered["name"],
+                                      "mine": remembered["mine"],
+                                      "since": remembered["first"]}
             entry["ips"] += node.ips[: max(0, 12 - len(entry["ips"]))]
             entry["first"] = min(entry["first"], node.first)
             entry["last"] = max(entry["last"], node.last)
+            entry["about"] = entry["about"] or node.about
             entry["up"] += node.up
             entry["down"] += node.down
             entry["serves"] |= node.serves
@@ -768,11 +1001,16 @@ class Engine:
                 "bytes": self.bytes, "malformed": self.malformed,
                 "unsupported": self.unsupported, "dropped": self.dropped,
                 "errors": self.errors,
-                "warnings": self.warnings[:10], "finished": self.finished,
+                "warnings": self.warnings[:10] + (
+                    [self.known.problem] if self.known and self.known.problem else []),
+                "finished": self.finished,
                 "protocols": self.protocols.most_common(8),
                 "devices": sum(n["local"] for n in merged.values()),
                 "remotes": sum(not n["local"] for n in merged.values()),
                 "wifi_frames": self.air.frames,
+                "search": dict(self.search) if self.finder else None,
+                "memory": bool(self.known and self.network_id),
+                "dns": self._dns_report(group),
             },
             "nodes": shown, "edges": edges,
             "timeline": {"t0": self.t0, "size": self.bucket, "buckets": [

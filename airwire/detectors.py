@@ -214,7 +214,7 @@ class Detectors:
 
     def attempt(self, flow, p):
         ts, src, dst, port = p.ts, flow.cnode, flow.snode, flow.sport
-        if dst is None:
+        if dst is None or self.engine.is_finding(src, ts):
             return
         ev = evidence(p)
         window = self.ports.add((src, dst), ts, port, ev, flow)
@@ -270,7 +270,8 @@ class Detectors:
                 if alert:
                     alert.facts.setdefault("success", "")
                     alert.facts.setdefault("outcome", "")
-            if target.local and port in ADMIN_PORTS:
+            if target.local and port in ADMIN_PORTS and not self.engine.is_finding(
+                    flow.cnode, ts):
                 window = self.admin.add(flow.cnode, ts, flow.snode, evidence(p), flow)
                 if window.distinct >= self.need(5):
                     self.fire("lateral_movement", flow.cnode, "admin", ts,
@@ -370,12 +371,17 @@ class Detectors:
 
     def icmp(self, src, dst, p):
         kind = p.icmp[0]
+        if self.engine.is_finding(src, p.ts) or self.engine.is_finding(dst, p.ts):
+            return
         v4 = p.proto == "ICMP"
         if p.icmp == ((3, 3) if v4 else (1, 4)):
             inner = p.payload
             offset = (inner[0] & 15) * 4 if v4 and inner else 40
             number = 9 if v4 else 6
-            if dst and len(inner) >= offset + 4 and inner[number] == 17:
+            # A device that stopped waiting for our DNS answer isn't being scanned.
+            late = (self.engine.resolver and p.dst in self.engine.resolver.addresses
+                    and inner[offset : offset + 2] == b"\0\x35")
+            if dst and not late and len(inner) >= offset + 4 and inner[number] == 17:
                 port = int.from_bytes(inner[offset + 2 : offset + 4], "big")
                 window = self.unreachable.add((dst, src), p.ts, port, evidence(p))
                 if window.distinct >= self.need(12):
@@ -409,7 +415,8 @@ class Detectors:
         ip, mac = arp.sender_ip, arp.sender_mac
         if arp.op == 1 and arp.target_ip != ip and ip != "0.0.0.0":
             src = engine.node_for(ip, mac, ts)
-            if src and engine.nodes[src].kind != "router":
+            if src and engine.nodes[src].kind != "router" and not engine.is_finding(
+                    src, ts):
                 window = self.arps.add(src, ts, arp.target_ip, evidence(p))
                 if window.distinct >= self.need(40):
                     self.fire("host_discovery", src, None, ts, window.frames(), "low",

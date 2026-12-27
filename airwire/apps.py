@@ -73,6 +73,13 @@ def parse_dns(data: bytes) -> DnsMessage | None:
                     records.append((owner, kind, ip_text(value)))
                 elif kind in (5, 12):
                     records.append((owner, kind, _name(data, position)[0]))
+                elif kind == 16:
+                    texts, at = [], 0
+                    while at < size:
+                        texts.append(value[at + 1 : at + 1 + value[at]].decode(
+                            "utf-8", "replace"))
+                        at += 1 + value[at]
+                    records.append((owner, kind, tuple(texts)))
                 else:
                     records.append((owner, kind, None))
                 position += size
@@ -211,6 +218,16 @@ def server_hello_version(data: bytes) -> int | None:
 
 
 _METHODS = (b"GET ", b"POST ", b"PUT ", b"HEAD ", b"DELETE ", b"OPTIONS ", b"PATCH ")
+
+
+def http_path(data: bytes) -> str | None:
+    """The page a plain HTTP request asked for, without anything after "?" or "#"."""
+    parts = data[:4000].split(b"\r\n", 1)[0].split(b" ")
+    if len(parts) < 2 or not parts[1].startswith(b"/"):
+        return None
+    path = parts[1].split(b"?", 1)[0].split(b"#", 1)[0].split(b";", 1)[0]
+    text = "".join(c if c.isprintable() else "?" for c in path.decode("utf-8", "replace"))
+    return text[:200]
 
 
 def parse_http(data: bytes) -> tuple[str | None, bool] | None:
