@@ -270,6 +270,7 @@ nav a[aria-current] svg.i { color: var(--accent) }
   <a href="#/map" data-icon="map">Map</a>
   <a href="#/devices" data-icon="devices">Devices</a>
   <a href="#/activity" data-icon="activity">Activity</a>
+  <a href="#/talk" data-icon="talk">Conversations</a>
   <a href="#/adblock" data-icon="shield" hidden>Ad blocker</a>
   <a href="#/wifi" data-icon="wifi">Wi-Fi</a>
   <a href="#/help" data-icon="help" class="push">Help</a>
@@ -328,6 +329,7 @@ const ICONS = {
   shield: "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5",
   warn: "M12 4 2.5 20h19zM12 10v4.5M12 17.3h.01",
   arrow: "M4 12h15M13 6l6 6-6 6", long: "M1 12h22M17 6l6 6-6 6",
+  talk: "M3 9h15M14 5l4 4-4 4M21 15H6M10 11l-4 4 4 4",
   play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14",
   computer: "M5 5h14v10H5zM2.5 19h19",
   phone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
@@ -775,8 +777,31 @@ function help() {
   ];
 }
 
+function talk() {
+  const peersOf = id => S.edges.filter(e => e.a === id || e.b === id)
+    .map(e => [byId.get(e.a === id ? e.b : e.a), e]).filter(([p]) => p)
+    .sort((x, y) => y[1].bytes - x[1].bytes);
+  const total = peers => peers.reduce((sum, [, e]) => sum + e.bytes, 0);
+  const groups = S.nodes.filter(n => n.local).map(n => [n, peersOf(n.id)])
+    .filter(([, peers]) => peers.length).sort((a, b) => total(b[1]) - total(a[1]));
+  const line = (p, e) => el("a", { className: "row", href: link("device", p.id) }, tile(p.id),
+    el("div", {}, el("b", {}, nameOf(p.label)),
+      el("p", {}, (e.services.join(", ") || (p.local ? "on your network" : "internet")) + " · " + plural(e.packets, "packet"))),
+    el("div", { className: "end" }, size(e.bytes), el("p", {}, clock(e.last))));
+  return [
+    el("div", {}, el("h1", {}, "Conversations"),
+      el("p", { className: "lead dim" }, groups.length
+        ? "Who each device has been talking to, and how much data moved. Encryption hides the contents, so you see the other end, the service and the amount, not the pages."
+        : "No conversations seen yet.")),
+    ...groups.map(([n, peers]) => el("section", { className: "section" },
+      el("div", { className: "head" }, el("h2", {}, nameOf(n.label)),
+        el("span", { className: "dim" }, plural(peers.length, "peer"))),
+      el("div", { className: "card list" }, peers.slice(0, 40).map(([p, e]) => line(p, e))))),
+  ];
+}
+
 /* ---------- drawing pages ---------- */
-const PAGES = { "": overview, problem, devices, device, activity, everyone, adblock, wifi, help };
+const PAGES = { "": overview, problem, devices, device, activity, talk, everyone, adblock, wifi, help };
 function render(force) {
   if (!S) return;
   const [name, arg] = route, onMap = name === "map";
